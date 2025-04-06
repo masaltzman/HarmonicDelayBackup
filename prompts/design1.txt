@@ -1,0 +1,147 @@
+i some help developing an idea for a juce 8 delay plugin. this is what i have so
+far: the delay time will be controlled by a two knobs and a mode button. the
+first knob will be a traditional time knob representing either time in ms or
+beat division. the second knob will represent relative pitch in semitones. for
+example if the first knob is set to 400 ms and the second knob is turned from 0
+to -3 semitones the delay time will increase to 480 ms. the mode button will
+control the function of the first knob setting it to either ms time or beat
+division.
+
+the idea is to create a "harmonic" delay. for example, if the first knob is set
+to 400ms when the second knob is turned from 0 to -3 the delay time changes to
+480ms. the original knob remains at 400 but there will be two labels associated
+with knob1: base delay time and harmonic delay time. in the previous example
+when the semitone (when in chromatic mode) knob is at 0 the labels for the base knob will read 400ms and 400ms
+when the harmonic knob is turned to -3 the base knob will read 400ms and 480ms.
+if the base knob is turned it will reset the harmonic knob to 0
+
+1. Delay Architecture & Signal Flow
+Buffering Approach
+
+dsp::DelayLine will be used to store the sample buffer but with a wrapper to
+allow for updating to a circular buffer later. the delay class will be again
+wrapped in a Snapshots object (very similar to the c++ proposal
+std::snapshot_ptr, see more at the end of this document) which allows for
+deferred destruction off the audio thread and allows the audio thread to use a
+current snapshot of the delay buffer while another thread is allocating a new
+one (perhaps in reponse to a call to prepareToPlay with a new sample rate) 
+
+Dynamic Delay Time Changes
+
+a configurable interpolation ramp, default value .25 seconds will be used when
+the delay time changes. my understanding is that juce::dsp::DelayLine has built
+in interpolation so not sure yet how that will affect the code for this project
+
+Feedback Path
+
+there will be a feedback knob from 0 to 100% representing feedback from 0 to 1.0
+changes to the delay time will do tape style pitch bending
+
+Pitch vs. Time Relationship
+
+pitch will never be manipulated directly, any pitch changes in the output will come from changes to the delay time as in
+tape delay
+
+2. Parameter Handling & UI
+Parameter Objects
+
+AudioProcessorValueTreeState will be used to create and manage parameters: delay
+time, pitch offset, scale, mode toggle, mix, feedback, ramp time
+
+delay time knob:
+    * range: 10ms to 8 seconds in time mode, 4 bars, 2 bars, 1 bar, 1/2 note,
+    1/4, 1/8, 1/16, 1/32 with all divisions below 1 bar having triplet and
+    dotted variants
+    
+    * skew: 200.0f
+    
+    * units: seconds in time mode, note value in beat division mode
+
+    * labels: one above the knob for the "base" time in ms or beat divisions,
+    and a second label below the knob for the adjusted time based on the pitch
+    knob
+
+scale select:
+    * choices: chromatic (default), major, minor, major pentatonic, minor pentatonic, more to be added later
+    
+
+pitch knob:
+    * range -24 to +24 semitones centered at 0 when the chromatic scale is chosen, otherwise scale degree
+    * units: when using chromatic it will be semitones. when using others scale degree will be the unit
+    * no skew
+
+Mode Toggle:
+    toggles between seconds and beat division when in beat division mode, the
+    processor will be responsible for using the host bpm to convert beat
+    divisions to delay time. bpm will be checked in every call to processBlock()
+    for example, if the host bpm is 60 and the mode is beat division and the
+    delay time knob is set to 1/4 then the delay time will be 1.0 seconds
+
+wet/dry mix knob:
+    controls delay mix
+    range: 0 to 100%
+
+no visual feedback indicators for now
+
+3. stereo will be supported but for now all the controls will affect both channels the same
+Stereo / Mono
+
+4. Handling Edge Cases
+min delay time will always be 10ms and max will always be 8 seconds regardless of position of the pitch knob
+
+Host Sample Rate Changes when the host sample rate changes, prepareToPlay will
+be called: in prepareToPlay a new delay line will be allocated and data from the
+current will be resampled into the new one
+
+5. Code Structure & Plugin Lifecycle
+Plugin Initialization
+
+Setting up your buffer(s) in prepareToPlay().
+
+Allocating memory for your delay lines or using juce::dsp classes.
+
+Parameter Handling
+
+juce “parameter attachments” will be used. the processor will apply
+smoothing/ramping when it detects changes in the parameters
+
+Process Block
+
+Read from buffer at the correct read position (based on base time + pitch offset).
+
+Write new audio to the buffer at the correct write position.
+
+If you have feedback, incorporate that.
+
+Handle any smoothing or interpolation.
+
+UI / Editor
+
+Implement the Editor class to display your knobs, the toggle button, and any helpful readouts.
+
+
+Snapshots library:
+
+Snapshots An RAII interface for deferred reclamation, using a split reference
+counting scheme.
+
+Classes the Snapshots header provides two classes:
+
+Snapshot::ReadPtr<T>: While one of these is held, the data it points to will not
+be deleted. Snapshot::Source<T>: a provider of ReadPtrs Snapshot::Source
+provides methods to get a current value, set a new value, and clean up stale
+values.
+
+Motivation This interface is very similar to the proposed
+std::snapshot_ptr/std::snapshot_source
+(https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2020/p0561r5.html), but
+Snapshot::Source provides a dedicated cleanse method; which means programmers
+can decide which thread(s) are supposed to delete unused values.
+
+Setting a new value and cleaning up stale values are mutually exclusive; the
+implementation uses a mutex to enforce this. However, getting a snapshot of the
+current data performs a single fetch_add to read an index and increment a
+reference count.
+
+This interface may be useful if reading a snapshot needs to be lockfree, for
+example in realtime/deadline-oriented code.
