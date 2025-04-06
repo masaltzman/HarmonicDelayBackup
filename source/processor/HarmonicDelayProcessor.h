@@ -50,12 +50,14 @@ public:
     // Parameter access for UI
     juce::AudioProcessorValueTreeState& getAPVTS() { return apvts; }
     const juce::AudioProcessorValueTreeState& getAPVTS() const { return apvts; }
+    
+    // Public for testing
+    float calculateDelayTimeSeconds() const;
+    float calculatePitchModifiedDelay(float baseTimeSeconds) const;
 
 private:
     // Helper methods
     void initializeParameters();
-    float calculateDelayTimeSeconds() const;
-    float calculatePitchModifiedDelay(float baseTimeSeconds) const;
     void updateSmoothedValues();
 
     // Parameter management

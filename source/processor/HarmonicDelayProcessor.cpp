@@ -32,7 +32,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout HarmonicDelayProcessor::crea
     // Base Time (in seconds or beat divisions)
     auto baseTime = std::make_unique<juce::AudioParameterFloat>(
         baseTimeID, "Base Time",
-        juce::NormalisableRange<float>(minDelayMs * 0.001f, maxDelaySeconds, 0.001f, 0.3f),
+        juce::NormalisableRange<float>(minDelayMs * 0.001f, maxDelaySeconds, 0.001f),
         defaultBaseTime,
         juce::AudioParameterFloatAttributes().withLabel("s"));
     
@@ -133,7 +133,39 @@ bool HarmonicDelayProcessor::isMidiEffect() const
 
 double HarmonicDelayProcessor::getTailLengthSeconds() const
 {
-    return 0.0;
+    auto* baseTimeParam = apvts.getRawParameterValue(baseTimeID);
+    auto* feedbackParam = apvts.getRawParameterValue(feedbackID);
+    
+    if (baseTimeParam == nullptr || feedbackParam == nullptr)
+        return 0.0;
+    
+    float baseTime = baseTimeParam->load();
+    float feedback = feedbackParam->load();
+    
+    // Calculate the base delay time in seconds
+    float delayTime = calculateDelayTimeSeconds();
+    
+    // Apply pitch modifications if necessary
+    delayTime = calculatePitchModifiedDelay(delayTime);
+    
+    // If no feedback, just return delay time
+    if (feedback < 0.01f)
+        return delayTime;
+    
+    // With feedback, estimate the decay time based on feedback amount
+    // Each repeat is multiplied by the feedback ratio, and we consider
+    // the tail "done" when it falls below -60dB (0.001)
+    // Formula: delay * (1 + feedback + feedback^2 + ... + feedback^n)
+    // where feedback^n < 0.001
+    
+    // Estimate the number of repeats to reach -60dB
+    // log(0.001) / log(feedback)
+    const double repeatsTo60dB = feedback > 0.01f ? 
+                                 std::log(0.001) / std::log(feedback) : 
+                                 0.0;
+    
+    // Total decay time is approximately delay time * number of repeats
+    return delayTime * repeatsTo60dB;
 }
 
 int HarmonicDelayProcessor::getNumPrograms()
@@ -216,35 +248,174 @@ bool HarmonicDelayProcessor::isBusesLayoutSupported (const BusesLayout& layouts)
   #endif
 }
 
-void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer,
-                                              juce::MidiBuffer& midiMessages)
+// Helper methods
+float HarmonicDelayProcessor::calculateDelayTimeSeconds() const
 {
-    juce::ignoreUnused (midiMessages);
+    auto* baseTimeParam = apvts.getRawParameterValue(baseTimeID);
+    auto* timeModeParam = apvts.getRawParameterValue(timeModeID);
+    
+    if (baseTimeParam == nullptr || timeModeParam == nullptr)
+        return defaultBaseTime;
+    
+    float baseTime = baseTimeParam->load();
+    bool isBeatMode = timeModeParam->load() > 0.5f;
+    
+    if (!isBeatMode)
+    {
+        // Direct time mode - use the parameter value (in seconds)
+        return baseTime;
+    }
+    else
+    {
+        // Beat division mode - calculate from current BPM
+        auto hostBpm = getPlayHead() != nullptr ? getPlayHead()->getPosition()->getBpm() : 120.0;
+        
+        if (!hostBpm.hasValue())
+            hostBpm = 120.0;
+        
+        // Map the normalized parameter value to beat divisions
+        // For now, using a simple mapping where 0.25 = quarter note
+        double quarterNoteTimeSeconds = 60.0 / *hostBpm;
+        
+        // Simple beat mapping for now
+        // This will be expanded in the beat division system stage
+        double beatMultiplier = 1.0;
+        
+        if (baseTime <= 0.125f)        // 1/8 note
+            beatMultiplier = 0.5;
+        else if (baseTime <= 0.25f)    // 1/4 note
+            beatMultiplier = 1.0;      
+        else if (baseTime <= 0.5f)     // 1/2 note
+            beatMultiplier = 2.0;
+        else if (baseTime <= 0.75f)    // 3/4 note (dotted half)
+            beatMultiplier = 3.0;      
+        else                           // whole note
+            beatMultiplier = 4.0;
+            
+        return static_cast<float>(quarterNoteTimeSeconds * beatMultiplier);
+    }
+}
+
+float HarmonicDelayProcessor::calculatePitchModifiedDelay(float baseTimeSeconds) const
+{
+    auto* pitchOffsetParam = apvts.getRawParameterValue(pitchOffsetID);
+    
+    if (pitchOffsetParam == nullptr)
+        return baseTimeSeconds;
+    
+    int pitchOffset = static_cast<int>(pitchOffsetParam->load());
+    
+    // Calculate pitch-modified delay time
+    // Using the formula: newTime = baseTime * 2^(-pitchOffset/12)
+    if (pitchOffset == 0)
+        return baseTimeSeconds;
+    
+    float ratio = std::pow(2.0f, -pitchOffset / 12.0f);
+    float modifiedTime = baseTimeSeconds * ratio;
+    
+    // Clamp the delay time to min/max values
+    return juce::jlimit(minDelayMs * 0.001f, maxDelaySeconds, modifiedTime);
+}
+
+void HarmonicDelayProcessor::updateSmoothedValues()
+{
+    // Calculate the target delay time
+    float baseTime = calculateDelayTimeSeconds();
+    float targetDelayTime = calculatePitchModifiedDelay(baseTime);
+    
+    // Get the ramp time from parameters
+    auto* timeRampParam = apvts.getRawParameterValue(timeRampID);
+    float rampTimeSeconds = timeRampParam != nullptr ? timeRampParam->load() : defaultTimeRamp;
+    
+    // Update the smoothed value target
+    smoothedDelayTime.setTargetValue(targetDelayTime);
+    
+    // Set the smoothing time
+    // Note: Reset is only needed if the ramp time changes
+    double currentSampleRateValue = currentSampleRate.load();
+    smoothedDelayTime.reset(currentSampleRateValue, rampTimeSeconds);
+}
+
+void HarmonicDelayProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
+{
+    juce::ignoreUnused(midiMessages);
 
     juce::ScopedNoDenormals noDenormals;
-    auto totalNumInputChannels  = getTotalNumInputChannels();
+    auto totalNumInputChannels = getTotalNumInputChannels();
     auto totalNumOutputChannels = getTotalNumOutputChannels();
 
-    // In case we have more outputs than inputs, this code clears any output
-    // channels that didn't contain input data, (because these aren't
-    // guaranteed to be empty - they may contain garbage).
-    // This is here to avoid people getting screaming feedback
-    // when they first compile a plugin, but obviously you don't need to keep
-    // this code if your algorithm always overwrites all the output channels.
+    // Clear any unused output channels
     for (auto i = totalNumInputChannels; i < totalNumOutputChannels; ++i)
-        buffer.clear (i, 0, buffer.getNumSamples());
+        buffer.clear(i, 0, buffer.getNumSamples());
 
-    // This is the place where you'd normally do the guts of your plugin's
-    // audio processing...
-    // Make sure to reset the state if your inner loop is processing
-    // the samples and the outer loop is handling the channels.
-    // Alternatively, you can process the samples with the channels
-    // interleaved by keeping the same state.
+    // Get the delay buffer snapshot
+    auto delayBufferReadPtr = delayBufferSource.get();
+    if (!delayBufferReadPtr)
+        return; // Early return if buffer not initialized
+    
+    // Update smoothed values for this block
+    updateSmoothedValues();
+    
+    // Get feedback parameter
+    auto* feedbackParam = apvts.getRawParameterValue(feedbackID);
+    float feedback = feedbackParam != nullptr ? feedbackParam->load() : defaultFeedback;
+    
+    // Get wet/dry mix parameter
+    auto* wetDryParam = apvts.getRawParameterValue(wetDryMixID);
+    float wetDry = wetDryParam != nullptr ? wetDryParam->load() : defaultWetDry;
+    
+    // Pre-calculate all smoothed values for this block
+    auto numSamples = buffer.getNumSamples();
+    smoothedValuesForBlock.resize(numSamples);
+    
+    for (int i = 0; i < numSamples; ++i)
+    {
+        smoothedValuesForBlock[i] = smoothedDelayTime.getNextValue();
+    }
+    
+    // Process the audio block
+    auto currentSampleRateValue = currentSampleRate.load();
+    
+    // CRITICAL FIX: We need to separate the processing into two stages to avoid
+    // pushing and reading from the same position in the same sample period.
+    
+    // Stage 1: Read from the delay line for all channels first
+    juce::AudioBuffer<float> delayedOutputBuffer(totalNumInputChannels, numSamples);
+    delayedOutputBuffer.clear();
+    
     for (int channel = 0; channel < totalNumInputChannels; ++channel)
     {
-        auto* channelData = buffer.getWritePointer (channel);
-        juce::ignoreUnused (channelData);
-        // ..do something to the data...
+        auto* outputData = delayedOutputBuffer.getWritePointer(channel);
+        
+        for (int i = 0; i < numSamples; ++i)
+        {
+            float delaySamples = smoothedValuesForBlock[i] * currentSampleRateValue;
+            delaySamples = std::max(1.0f, delaySamples);
+            
+            // Read delayed sample
+            outputData[i] = delayBufferReadPtr->popSample(channel, delaySamples);
+        }
+    }
+    
+    // Stage 2: Push samples into the delay line and apply wet/dry mix
+    for (int channel = 0; channel < totalNumInputChannels; ++channel)
+    {
+        auto* channelData = buffer.getWritePointer(channel);
+        auto* delayedData = delayedOutputBuffer.getReadPointer(channel);
+        
+        for (int i = 0; i < numSamples; ++i)
+        {
+            // Get the current dry sample
+            float drySample = channelData[i];
+            float delayedSample = delayedData[i];
+            
+            // Apply feedback and push new sample to delay line
+            float inputWithFeedback = drySample + (delayedSample * feedback);
+            delayBufferReadPtr->pushSample(channel, inputWithFeedback);
+            
+            // Apply wet/dry mix to output
+            channelData[i] = (drySample * (1.0f - wetDry)) + (delayedSample * wetDry);
+        }
     }
 }
 
