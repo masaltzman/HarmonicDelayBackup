@@ -1,22 +1,102 @@
 #include "HarmonicDelayProcessor.h"
+#include "DelayBuffer.h"
 #include "../ui/HarmonicDelayEditor.h"
 
-//==============================================================================
-HarmonicDelayProcessor::HarmonicDelayProcessor()
-     : AudioProcessor (BusesProperties()
-                     #if ! JucePlugin_IsMidiEffect
-                      #if ! JucePlugin_IsSynth
-                       .withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
-                      #endif
-                       .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
-                     #endif
-                       )
+namespace
 {
+    // Parameter IDs
+    const juce::String baseTimeID = "baseTime";
+    const juce::String pitchOffsetID = "pitchOffset";
+    const juce::String scaleTypeID = "scaleType";
+    const juce::String timeModeID = "timeMode";
+    const juce::String feedbackID = "feedback";
+    const juce::String wetDryMixID = "wetDryMix";
+    const juce::String timeRampID = "timeRamp";
+    
+    // Default values
+    constexpr float defaultBaseTime = 0.2f;  // 200ms
+    constexpr float defaultFeedback = 0.0f;
+    constexpr float defaultWetDry = 0.5f;    // 50/50
+    constexpr float defaultTimeRamp = 0.25f; // 250ms
+    
+    // Limits
+    constexpr float minDelayMs = 10.0f;
+    constexpr float maxDelaySeconds = 8.0f;
+}
+
+//==============================================================================
+juce::AudioProcessorValueTreeState::ParameterLayout HarmonicDelayProcessor::createParameterLayout()
+{
+    juce::AudioProcessorValueTreeState::ParameterLayout layout;
+    
+    // Base Time (in seconds or beat divisions)
+    auto baseTime = std::make_unique<juce::AudioParameterFloat>(
+        baseTimeID, "Base Time",
+        juce::NormalisableRange<float>(minDelayMs * 0.001f, maxDelaySeconds, 0.001f, 0.3f),
+        defaultBaseTime,
+        juce::AudioParameterFloatAttributes().withLabel("s"));
+    
+    // Pitch Offset (-12 to +12 semitones)
+    auto pitchOffset = std::make_unique<juce::AudioParameterInt>(
+        pitchOffsetID, "Pitch Offset",
+        -12, 12, 0);
+    
+    // Scale Type
+    auto scaleType = std::make_unique<juce::AudioParameterChoice>(
+        scaleTypeID, "Scale",
+        juce::StringArray { "Chromatic", "Major", "Minor", "Major Pentatonic", "Minor Pentatonic" },
+        0);
+    
+    // Time Mode (Seconds vs Beat Division)
+    auto timeMode = std::make_unique<juce::AudioParameterBool>(
+        timeModeID, "Time Mode",
+        false); // false = seconds, true = beat divisions
+    
+    // Feedback (0-95%)
+    auto feedback = std::make_unique<juce::AudioParameterFloat>(
+        feedbackID, "Feedback",
+        juce::NormalisableRange<float>(0.0f, 0.95f),
+        defaultFeedback,
+        juce::AudioParameterFloatAttributes().withLabel("%"));
+    
+    // Wet/Dry Mix (0-100%)
+    auto wetDryMix = std::make_unique<juce::AudioParameterFloat>(
+        wetDryMixID, "Mix",
+        juce::NormalisableRange<float>(0.0f, 1.0f),
+        defaultWetDry,
+        juce::AudioParameterFloatAttributes().withLabel("%"));
+    
+    // Time Ramp (smoothing time)
+    auto timeRamp = std::make_unique<juce::AudioParameterFloat>(
+        timeRampID, "Time Ramp",
+        juce::NormalisableRange<float>(0.01f, 1.0f, 0.01f),
+        defaultTimeRamp,
+        juce::AudioParameterFloatAttributes().withLabel("s"));
+    
+    layout.add(std::move(baseTime),
+              std::move(pitchOffset),
+              std::move(scaleType),
+              std::move(timeMode),
+              std::move(feedback),
+              std::move(wetDryMix),
+              std::move(timeRamp));
+    
+    return layout;
+}
+
+HarmonicDelayProcessor::HarmonicDelayProcessor()
+    : AudioProcessor(BusesProperties()
+                    .withInput("Input", juce::AudioChannelSet::stereo(), true)
+                    .withOutput("Output", juce::AudioChannelSet::stereo(), true))
+    , apvts(*this, nullptr, "Parameters", createParameterLayout())
+{
+    // Initialize with nullptr buffer
+    delayBufferSource.set(nullptr);
 }
 
 HarmonicDelayProcessor::~HarmonicDelayProcessor()
 {
-
+    delayBufferSource.cleanse();
 }
 
 const juce::String HarmonicDelayProcessor::getName() const
@@ -84,17 +164,34 @@ void HarmonicDelayProcessor::changeProgramName (int index, const juce::String& n
 }
 
 //==============================================================================
-void HarmonicDelayProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+void HarmonicDelayProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
-    // Use this method as the place to do any pre-playback
-    // initialisation that you need..
-    juce::ignoreUnused (sampleRate, samplesPerBlock);
+    currentSampleRate = sampleRate;
+    
+    // Create processing spec for delay line
+    juce::dsp::ProcessSpec spec;
+    spec.sampleRate = sampleRate;
+    spec.maximumBlockSize = samplesPerBlock;
+    spec.numChannels = 2; // Stereo for now
+    
+    // Create and prepare new delay buffer
+    auto newBuffer = std::make_unique<DelayBuffer>();
+    newBuffer->prepare(spec, maxDelaySeconds);
+    
+    // Update the source and clean old buffers
+    delayBufferSource.set(std::move(newBuffer));
+    delayBufferSource.cleanse();
+    
+    // Initialize smoothed value
+    smoothedDelayTime.reset(sampleRate, defaultTimeRamp);
+    smoothedValuesForBlock.resize(samplesPerBlock);
 }
 
 void HarmonicDelayProcessor::releaseResources()
 {
-    // When playback stops, you can use this as an opportunity to free up any
-    // spare memory, etc.
+    // Set buffer to nullptr and clean up
+    delayBufferSource.set(nullptr);
+    delayBufferSource.cleanse();
 }
 
 bool HarmonicDelayProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -163,19 +260,18 @@ juce::AudioProcessorEditor* HarmonicDelayProcessor::createEditor()
 }
 
 //==============================================================================
-void HarmonicDelayProcessor::getStateInformation (juce::MemoryBlock& destData)
+void HarmonicDelayProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
-    // You should use this method to store your parameters in the memory block.
-    // You could do that either as raw data, or use the XML or ValueTree classes
-    // as intermediaries to make it easy to save and load complex data.
-    juce::ignoreUnused (destData);
+    auto state = apvts.copyState();
+    std::unique_ptr<juce::XmlElement> xml(state.createXml());
+    copyXmlToBinary(*xml, destData);
 }
 
-void HarmonicDelayProcessor::setStateInformation (const void* data, int sizeInBytes)
+void HarmonicDelayProcessor::setStateInformation(const void* data, int sizeInBytes)
 {
-    // You should use this method to restore your parameters from this memory block,
-    // whose contents will have been created by the getStateInformation() call.
-    juce::ignoreUnused (data, sizeInBytes);
+    std::unique_ptr<juce::XmlElement> xmlState(getXmlFromBinary(data, sizeInBytes));
+    if (xmlState != nullptr)
+        apvts.replaceState(juce::ValueTree::fromXml(*xmlState));
 }
 
 //==============================================================================

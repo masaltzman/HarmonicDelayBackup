@@ -1,6 +1,15 @@
 #pragma once
 
+#include <atomic>
+#include <vector>
+#include <memory>
+
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_dsp/juce_dsp.h>
+#include <Snapshots.h>
+
+// Forward declarations
+class DelayBuffer;
 
 #if (MSVC)
 #include "ipps.h"
@@ -38,6 +47,28 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
+    // Parameter access for UI
+    juce::AudioProcessorValueTreeState& getAPVTS() { return apvts; }
+    const juce::AudioProcessorValueTreeState& getAPVTS() const { return apvts; }
+
 private:
+    // Helper methods
+    void initializeParameters();
+    float calculateDelayTimeSeconds() const;
+    float calculatePitchModifiedDelay(float baseTimeSeconds) const;
+    void updateSmoothedValues();
+
+    // Parameter management
+    juce::AudioProcessorValueTreeState apvts;
+    static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+
+    // Delay buffer management
+    Snapshot::Source<DelayBuffer> delayBufferSource;
+    std::atomic<double> currentSampleRate { 44100.0 };
+    
+    // Parameter smoothing
+    juce::SmoothedValue<float> smoothedDelayTime;
+    std::vector<float> smoothedValuesForBlock;
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HarmonicDelayProcessor)
 };
