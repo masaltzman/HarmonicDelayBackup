@@ -71,6 +71,7 @@ private:
     // Parameter smoothing
     juce::SmoothedValue<float> smoothedDelayTime;
     std::vector<float> smoothedValuesForBlock;
+    float lastRampTime { -1.0f }; // To track changes in ramp time parameter
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HarmonicDelayProcessor)
 };

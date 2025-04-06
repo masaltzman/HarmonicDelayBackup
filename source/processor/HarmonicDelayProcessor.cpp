@@ -30,9 +30,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout HarmonicDelayProcessor::crea
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
     
     // Base Time (in seconds or beat divisions)
+    // Use a standard range without skewing for more predictable behavior
     auto baseTime = std::make_unique<juce::AudioParameterFloat>(
         baseTimeID, "Base Time",
-        juce::NormalisableRange<float>(minDelayMs * 0.001f, maxDelaySeconds, 0.001f),
+        juce::NormalisableRange<float>(minDelayMs * 0.001f, maxDelaySeconds),
         defaultBaseTime,
         juce::AudioParameterFloatAttributes().withLabel("s"));
     
@@ -214,8 +215,16 @@ void HarmonicDelayProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     delayBufferSource.set(std::move(newBuffer));
     delayBufferSource.cleanse();
     
-    // Initialize smoothed value
-    smoothedDelayTime.reset(sampleRate, defaultTimeRamp);
+    // Initialize smoothed value with the correct ramp time from parameters
+    auto* timeRampParam = apvts.getRawParameterValue(timeRampID);
+    float initialRampTime = timeRampParam != nullptr ? timeRampParam->load() : defaultTimeRamp;
+    smoothedDelayTime.reset(sampleRate, initialRampTime);
+    
+    // Initialize with the current delay time to avoid initial ramp
+    float initialDelayTime = calculateDelayTimeSeconds();
+    initialDelayTime = calculatePitchModifiedDelay(initialDelayTime);
+    smoothedDelayTime.setCurrentAndTargetValue(initialDelayTime);
+    
     smoothedValuesForBlock.resize(samplesPerBlock);
 }
 
@@ -323,17 +332,21 @@ void HarmonicDelayProcessor::updateSmoothedValues()
     float baseTime = calculateDelayTimeSeconds();
     float targetDelayTime = calculatePitchModifiedDelay(baseTime);
     
-    // Get the ramp time from parameters
+    // Get the current ramp time from parameters
     auto* timeRampParam = apvts.getRawParameterValue(timeRampID);
-    float rampTimeSeconds = timeRampParam != nullptr ? timeRampParam->load() : defaultTimeRamp;
+    float currentRampTime = timeRampParam != nullptr ? timeRampParam->load() : defaultTimeRamp;
     
-    // Update the smoothed value target
+    // Check if the ramp time has changed
+    if (std::abs(currentRampTime - lastRampTime) > 0.001f)
+    {
+        double currentSampleRateValue = currentSampleRate.load();
+        smoothedDelayTime.reset(currentSampleRateValue, currentRampTime);
+        lastRampTime = currentRampTime;
+        std::cout << "Smoother reset with ramp time: " << currentRampTime << std::endl;
+    }
+    
+    // Update the smoothed value target - this will cause the value to ramp
     smoothedDelayTime.setTargetValue(targetDelayTime);
-    
-    // Set the smoothing time
-    // Note: Reset is only needed if the ramp time changes
-    double currentSampleRateValue = currentSampleRate.load();
-    smoothedDelayTime.reset(currentSampleRateValue, rampTimeSeconds);
 }
 
 void HarmonicDelayProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
@@ -373,47 +386,40 @@ void HarmonicDelayProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         smoothedValuesForBlock[i] = smoothedDelayTime.getNextValue();
     }
     
-    // Process the audio block
     auto currentSampleRateValue = currentSampleRate.load();
     
-    // CRITICAL FIX: We need to separate the processing into two stages to avoid
-    // pushing and reading from the same position in the same sample period.
-    
-    // Stage 1: Read from the delay line for all channels first
-    juce::AudioBuffer<float> delayedOutputBuffer(totalNumInputChannels, numSamples);
-    delayedOutputBuffer.clear();
-    
-    for (int channel = 0; channel < totalNumInputChannels; ++channel)
+    // Debug the parameters if needed
+    if (buffer.getNumSamples() > 0)
     {
-        auto* outputData = delayedOutputBuffer.getWritePointer(channel);
-        
-        for (int i = 0; i < numSamples; ++i)
-        {
-            float delaySamples = smoothedValuesForBlock[i] * currentSampleRateValue;
-            delaySamples = std::max(1.0f, delaySamples);
-            
-            // Read delayed sample
-            outputData[i] = delayBufferReadPtr->popSample(channel, delaySamples);
-        }
+        std::cout << "Processing with delay=" << smoothedValuesForBlock[0] << "s, "
+                  << "wet/dry=" << wetDry << ", feedback=" << feedback 
+                  << std::endl;
     }
     
-    // Stage 2: Push samples into the delay line and apply wet/dry mix
+    // Simple, straightforward processing - DelayLine handles the pointers internally
     for (int channel = 0; channel < totalNumInputChannels; ++channel)
     {
         auto* channelData = buffer.getWritePointer(channel);
-        auto* delayedData = delayedOutputBuffer.getReadPointer(channel);
         
         for (int i = 0; i < numSamples; ++i)
         {
             // Get the current dry sample
             float drySample = channelData[i];
-            float delayedSample = delayedData[i];
             
-            // Apply feedback and push new sample to delay line
+            // Calculate delay time in samples
+            float delaySamples = smoothedValuesForBlock[i] * currentSampleRateValue;
+            delaySamples = std::max(1.0f, delaySamples); // Ensure valid delay
+            
+            // Get the delayed sample
+            float delayedSample = delayBufferReadPtr->popSample(channel, delaySamples);
+            
+            // Create new sample with feedback added
             float inputWithFeedback = drySample + (delayedSample * feedback);
+            
+            // Push the new sample to the delay line
             delayBufferReadPtr->pushSample(channel, inputWithFeedback);
             
-            // Apply wet/dry mix to output
+            // Mix dry and wet signal for output
             channelData[i] = (drySample * (1.0f - wetDry)) + (delayedSample * wetDry);
         }
     }
