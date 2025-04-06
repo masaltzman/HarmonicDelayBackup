@@ -161,6 +161,9 @@ include(PamplejuceIPP)
 # Everything related to the tests target
 include(Tests)
 
+target_include_directories(Tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Snapshots/include")
+
+
 # A separate target for Benchmarks (keeps the Tests target fast)
 include(Benchmarks)
 
