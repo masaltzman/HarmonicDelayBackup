@@ -145,6 +145,8 @@ TEST_CASE ("HarmonicDelayProcessor - Audio Processing", "[processor]")
         buffer.setSample (0, 0, impulseStrength);
         buffer.setSample (1, 0, impulseStrength);
 
+        REQUIRE (buffer.getMagnitude (0, buffer.getNumSamples()) == Catch::Approx (impulseStrength).margin (0.0001f));
+
         std::cout << "\n--- SENDING FIRST IMPULSE ---" << std::endl;
 
         // First block - impulse goes into delay line
@@ -157,7 +159,7 @@ TEST_CASE ("HarmonicDelayProcessor - Audio Processing", "[processor]")
         // Calculate number of blocks needed for the delay
         const int samplesPerBlock = buffer.getNumSamples();
         const int delayInSamples = static_cast<int> (delayTimeValue * 44100.0f);
-        int requiredBlocks = (delayInSamples / samplesPerBlock) + 1; 
+        int requiredBlocks = (delayInSamples / samplesPerBlock); 
 
         std::cout << "\n--- PROCESSING " << requiredBlocks << " BLOCKS TO GET FIRST ECHO ---" << std::endl;
 
@@ -165,6 +167,7 @@ TEST_CASE ("HarmonicDelayProcessor - Audio Processing", "[processor]")
         for (int block = 0; block < requiredBlocks - 1; ++block) // requiredBlocks - 1 because the first block with the impulse is included
         {
             processor.processBlock (buffer, midiBuffer);
+            std::cout << "Processed block " << block << " with magnitude " << buffer.getMagnitude (0, samplesPerBlock) << std::endl;
         }
 
         // Process the final block where we expect to see the first echo

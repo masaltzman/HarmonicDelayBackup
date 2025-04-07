@@ -18,24 +18,24 @@ TEST_CASE ("HarmonicDelayProcessor - Delay Time Calculations", "[processor]")
     SECTION ("Time Mode Calculations")
     {
         // Set to time mode (not beat divisions) using normalized value (0 = false)
-        apvts.getParameter ("timeMode")->setValueNotifyingHost (0.0f);
+        apvts.getParameter (Params::timeModeID)->setValueNotifyingHost (0.0f);
 
         // Test various base time values - convert to normalized values
-        float baseTimeNormalized = apvts.getParameter ("baseTime")->convertTo0to1 (0.2f);
-        apvts.getParameter ("baseTime")->setValueNotifyingHost (baseTimeNormalized);
+        float baseTimeNormalized = apvts.getParameter (Params::baseTimeID)->convertTo0to1 (0.2f);
+        apvts.getParameter (Params::baseTimeID)->setValueNotifyingHost (baseTimeNormalized);
 
         // Wait for delay time to ramp to target
         waitForDelayTimeRamp (processor, 0.2f);
         REQUIRE (processor.calculateDelayTimeSeconds() == Catch::Approx (0.2f).margin (0.05f));
 
-        baseTimeNormalized = apvts.getParameter ("baseTime")->convertTo0to1 (0.5f);
-        apvts.getParameter ("baseTime")->setValueNotifyingHost (baseTimeNormalized);
+        baseTimeNormalized = apvts.getParameter (Params::baseTimeID)->convertTo0to1 (0.5f);
+        apvts.getParameter (Params::baseTimeID)->setValueNotifyingHost (baseTimeNormalized);
 
         waitForDelayTimeRamp (processor, 0.5f);
         REQUIRE (processor.calculateDelayTimeSeconds() == Catch::Approx (0.5f).margin (0.05f));
 
-        baseTimeNormalized = apvts.getParameter ("baseTime")->convertTo0to1 (1.0f);
-        apvts.getParameter ("baseTime")->setValueNotifyingHost (baseTimeNormalized);
+        baseTimeNormalized = apvts.getParameter (Params::baseTimeID)->convertTo0to1 (1.0f);
+        apvts.getParameter (Params::baseTimeID)->setValueNotifyingHost (baseTimeNormalized);
 
         waitForDelayTimeRamp (processor, 1.0f);
         REQUIRE (processor.calculateDelayTimeSeconds() == Catch::Approx (1.0f).margin (0.05f));
@@ -44,13 +44,13 @@ TEST_CASE ("HarmonicDelayProcessor - Delay Time Calculations", "[processor]")
     SECTION ("Pitch Offset Calculations")
     {
         // Set base time to 400ms (using normalized value)
-        float baseTimeNormalized = apvts.getParameter ("baseTime")->convertTo0to1 (0.4f);
-        apvts.getParameter ("baseTime")->setValueNotifyingHost (baseTimeNormalized);
+        float baseTimeNormalized = apvts.getParameter (Params::baseTimeID)->convertTo0to1 (0.4f);
+        apvts.getParameter (Params::baseTimeID)->setValueNotifyingHost (baseTimeNormalized);
 
         waitForDelayTimeRamp (processor, 0.4f);
 
         // Test with no pitch offset (middle/0)
-        auto* pitchOffsetParam = apvts.getParameter ("pitchOffset");
+        auto* pitchOffsetParam = apvts.getParameter (Params::pitchOffsetID);
         float zeroSemitonesNormalized = pitchOffsetParam->convertTo0to1 (0);
         pitchOffsetParam->setValueNotifyingHost (zeroSemitonesNormalized);
 
@@ -100,8 +100,8 @@ TEST_CASE ("HarmonicDelayProcessor - Delay Time Calculations", "[processor]")
 
     SECTION ("Delay Time Clamping")
     {
-        auto* baseTimeParam = apvts.getParameter ("baseTime");
-        auto* pitchOffsetParam = apvts.getParameter ("pitchOffset");
+        auto* baseTimeParam = apvts.getParameter (Params::baseTimeID);
+        auto* pitchOffsetParam = apvts.getParameter (Params::pitchOffsetID);
 
         // Create buffer for processing
         juce::AudioBuffer<float> buffer (2, 512);

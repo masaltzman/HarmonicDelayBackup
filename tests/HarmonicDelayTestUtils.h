@@ -30,7 +30,7 @@ inline float waitForDelayTimeRamp (HarmonicDelayProcessor& processor, float targ
         if (std::abs (currentDelayTime - targetDelayTime) < tolerance)
         {
             reachedTarget = true;
-            std::cout << "Reached target delay time after " << blocksProcessed << " blocks" << std::endl;
+            std::cout << "Reached target delay time " << currentDelayTime << " after " << blocksProcessed << " blocks" << std::endl;
         }
     }
 
