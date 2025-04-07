@@ -2,16 +2,9 @@
 #include "../ui/HarmonicDelayEditor.h"
 #include "../utils/BeatDivisionCalculator.h"
 #include "DelayBuffer.h"
+#include "../params/Params.h"
 namespace
 {
-    // Parameter IDs
-    const juce::String baseTimeID = "baseTime";
-    const juce::String pitchOffsetID = "pitchOffset";
-    const juce::String scaleTypeID = "scaleType";
-    const juce::String timeModeID = "timeMode";
-    const juce::String feedbackID = "feedback";
-    const juce::String wetDryMixID = "wetDryMix";
-    const juce::String timeRampID = "timeRamp";
 
     // Default values
     constexpr float defaultBaseTime = 0.2f; // 200ms
@@ -19,9 +12,6 @@ namespace
     constexpr float defaultWetDry = 0.5f; // 50/50
     constexpr float defaultTimeRamp = 0.25f; // 250ms
 
-    // Limits
-    constexpr float minDelayMs = 10.0f;
-    constexpr float maxDelaySeconds = 8.0f;
 }
 
 //==============================================================================
@@ -34,32 +24,65 @@ juce::AudioProcessorValueTreeState::ParameterLayout HarmonicDelayProcessor::crea
     // Base delay Time in seconds
     // Use a standard range without skewing for more predictable behavior
     auto baseTime = std::make_unique<juce::AudioParameterFloat> (
-        juce::ParameterID (baseTimeID, parameterVersionHint), "Base Time", juce::NormalisableRange<float> (minDelayMs * 0.001f, maxDelaySeconds), defaultBaseTime, juce::AudioParameterFloatAttributes().withLabel ("s"));
+        juce::ParameterID (Params::baseTimeID,
+            parameterVersionHint),
+        "Base Time",
+        juce::NormalisableRange<float> (Params::minDelaySeconds, Params::maxDelaySeconds),
+        defaultBaseTime,
+        juce::AudioParameterFloatAttributes().withLabel ("s"));
 
     // Pitch Offset (-12 to +12 semitones)
     auto pitchOffset = std::make_unique<juce::AudioParameterInt> (
-        juce::ParameterID (pitchOffsetID, parameterVersionHint), "Pitch Offset", -12, 12, 0);
+        juce::ParameterID (Params::pitchOffsetID,
+            parameterVersionHint),
+        "Pitch Offset",
+        -12,
+        12,
+        0);
 
     // Scale Type
     auto scaleType = std::make_unique<juce::AudioParameterChoice> (
-        juce::ParameterID (scaleTypeID, parameterVersionHint), "Scale", juce::StringArray { "Chromatic", "Major", "Minor", "Major Pentatonic", "Minor Pentatonic" }, 0);
+        juce::ParameterID (Params::scaleTypeID, parameterVersionHint),
+        "Scale",
+        juce::StringArray {
+            "Chromatic",
+            "Major",
+            "Minor",
+            "Major Pentatonic",
+            "Minor Pentatonic" },
+        0);
 
     // Time Mode (Seconds vs Beat Division)
     auto timeMode = std::make_unique<juce::AudioParameterBool> (
-        juce::ParameterID (timeModeID, parameterVersionHint), "Time Mode",
+        juce::ParameterID (Params::timeModeID, parameterVersionHint), "Time Mode",
         false); // false = seconds, true = beat divisions
 
     // Feedback (0-95%)
     auto feedback = std::make_unique<juce::AudioParameterFloat> (
-        juce::ParameterID (feedbackID, parameterVersionHint), "Feedback", juce::NormalisableRange<float> (0.0f, 0.95f), defaultFeedback, juce::AudioParameterFloatAttributes().withLabel ("%"));
+        juce::ParameterID (
+            Params::feedbackID,
+            parameterVersionHint),
+        "Feedback",
+        juce::NormalisableRange<float> (
+            0.0f, 0.95f),
+        defaultFeedback,
+        juce::AudioParameterFloatAttributes().withLabel ("%"));
 
     // Wet/Dry Mix (0-100%)
     auto wetDryMix = std::make_unique<juce::AudioParameterFloat> (
-        juce::ParameterID (wetDryMixID, parameterVersionHint), "Mix", juce::NormalisableRange<float> (0.0f, 1.0f), defaultWetDry, juce::AudioParameterFloatAttributes().withLabel ("%"));
+        juce::ParameterID (Params::wetDryMixID, parameterVersionHint),
+        "Mix",
+        juce::NormalisableRange<float> (0.0f, 1.0f),
+        defaultWetDry,
+        juce::AudioParameterFloatAttributes().withLabel ("%"));
 
     // Time Ramp (smoothing time)
     auto timeRamp = std::make_unique<juce::AudioParameterFloat> (
-        juce::ParameterID (timeRampID, parameterVersionHint), "Time Ramp", juce::NormalisableRange<float> (0.01f, 1.0f, 0.01f), defaultTimeRamp, juce::AudioParameterFloatAttributes().withLabel ("s"));
+        juce::ParameterID (Params::timeRampID, parameterVersionHint), 
+        "Time Ramp", 
+        juce::NormalisableRange<float> (0.01f, 1.0f, 0.01f), 
+        defaultTimeRamp, 
+        juce::AudioParameterFloatAttributes().withLabel ("s"));
 
     layout.add (std::move (baseTime),
         std::move (pitchOffset),
@@ -121,8 +144,8 @@ bool HarmonicDelayProcessor::isMidiEffect() const
 
 double HarmonicDelayProcessor::getTailLengthSeconds() const
 {
-    auto* baseTimeParam = apvts.getRawParameterValue (baseTimeID);
-    auto* feedbackParam = apvts.getRawParameterValue (feedbackID);
+    auto* baseTimeParam = apvts.getRawParameterValue (Params::baseTimeID);
+    auto* feedbackParam = apvts.getRawParameterValue (Params::feedbackID);
 
     if (baseTimeParam == nullptr || feedbackParam == nullptr)
         return 0.0;
@@ -194,14 +217,14 @@ void HarmonicDelayProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
 
     // Create and prepare new delay buffer
     auto newBuffer = std::make_unique<DelayBuffer>();
-    newBuffer->prepare (spec, maxDelaySeconds);
+    newBuffer->prepare (spec, Params::maxDelaySeconds);
 
     // Update the source and clean old buffers
     delayBufferSource.set (std::move (newBuffer));
     delayBufferSource.cleanse();
 
     // Initialize smoothed value with the correct ramp time from parameters
-    auto* timeRampParam = apvts.getRawParameterValue (timeRampID);
+    auto* timeRampParam = apvts.getRawParameterValue (Params::timeRampID);
     float initialRampTime = timeRampParam != nullptr ? timeRampParam->load() : defaultTimeRamp;
     smoothedDelayTime.reset (sampleRate, initialRampTime);
 
@@ -245,8 +268,8 @@ bool HarmonicDelayProcessor::isBusesLayoutSupported (const BusesLayout& layouts)
 // Helper methods
 float HarmonicDelayProcessor::calculateDelayTimeSeconds() const
 {
-    auto* baseTimeParam = apvts.getRawParameterValue (baseTimeID);
-    auto* timeModeParam = apvts.getRawParameterValue (timeModeID);
+    auto* baseTimeParam = apvts.getRawParameterValue (Params::baseTimeID);
+    auto* timeModeParam = apvts.getRawParameterValue (Params::timeModeID);
 
     if (baseTimeParam == nullptr || timeModeParam == nullptr)
         return defaultBaseTime;
@@ -263,7 +286,7 @@ float HarmonicDelayProcessor::calculateDelayTimeSeconds() const
     {
         // Beat division mode - map baseTime from [0.01, 8.0] to [0.0, 1.0] for the calculator
         // This allows the parameter to maintain its native range while properly mapping to beat divisions
-        float normalizedValue = juce::jmap (baseTime, minDelayMs * 0.001f, maxDelaySeconds, 0.0f, 1.0f);
+        float normalizedValue = juce::jmap (baseTime, Params::minDelaySeconds, Params::maxDelaySeconds, 0.0f, 1.0f);
         normalizedValue = juce::jlimit (0.0f, 1.0f, normalizedValue);
 
         // Get tempo and time signature from host
@@ -295,7 +318,7 @@ float HarmonicDelayProcessor::calculateDelayTimeSeconds() const
 
 float HarmonicDelayProcessor::calculatePitchModifiedDelay (float baseTimeSeconds) const
 {
-    auto* pitchOffsetParam = apvts.getRawParameterValue (pitchOffsetID);
+    auto* pitchOffsetParam = apvts.getRawParameterValue (Params::pitchOffsetID);
 
     if (pitchOffsetParam == nullptr)
         return baseTimeSeconds;
@@ -311,7 +334,7 @@ float HarmonicDelayProcessor::calculatePitchModifiedDelay (float baseTimeSeconds
     float modifiedTime = baseTimeSeconds * ratio;
 
     // Clamp the delay time to min/max values
-    return juce::jlimit (minDelayMs * 0.001f, maxDelaySeconds, modifiedTime);
+    return juce::jlimit (Params::minDelaySeconds, Params::maxDelaySeconds, modifiedTime);
 }
 
 void HarmonicDelayProcessor::updateSmoothedValues()
@@ -321,7 +344,7 @@ void HarmonicDelayProcessor::updateSmoothedValues()
     float targetDelayTime = calculatePitchModifiedDelay (baseTime);
 
     // Get the current ramp time from parameters
-    auto* timeRampParam = apvts.getRawParameterValue (timeRampID);
+    auto* timeRampParam = apvts.getRawParameterValue (Params::timeRampID);
     float currentRampTime = timeRampParam != nullptr ? timeRampParam->load() : defaultTimeRamp;
 
     // Check if the ramp time has changed
@@ -358,11 +381,11 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     updateSmoothedValues();
 
     // Get feedback parameter
-    auto* feedbackParam = apvts.getRawParameterValue (feedbackID);
+    auto* feedbackParam = apvts.getRawParameterValue (Params::feedbackID);
     float feedback = feedbackParam != nullptr ? feedbackParam->load() : defaultFeedback;
 
     // Get wet/dry mix parameter
-    auto* wetDryParam = apvts.getRawParameterValue (wetDryMixID);
+    auto* wetDryParam = apvts.getRawParameterValue (Params::wetDryMixID);
     float wetDry = wetDryParam != nullptr ? wetDryParam->load() : defaultWetDry;
 
     // Pre-calculate all smoothed values for this block

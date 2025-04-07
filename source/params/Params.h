@@ -6,16 +6,17 @@
 
 namespace Params
 {
+    // Delay time limits
+    constexpr float minDelaySeconds = 0.01f;
+    constexpr float maxDelaySeconds = 8.0f;
 
-// ... existing code ...
-// Helper function to find the closest beat division index for a normalized value (0-1)
-// ... existing code ...
-// Helper to get the beat division multiplier from a normalized value
-// ... existing code ...
-// Helper to get the beat division name from a normalized value
-// ... existing code ...
-
-// --- Parameter IDs ---
-// ... existing code ...
+    // --- Parameter IDs ---
+    const juce::String baseTimeID = "baseTime";
+    const juce::String pitchOffsetID = "pitchOffset";
+    const juce::String scaleTypeID = "scaleType";
+    const juce::String timeModeID = "timeMode";
+    const juce::String feedbackID = "feedback";
+    const juce::String wetDryMixID = "wetDryMix";
+    const juce::String timeRampID = "timeRamp";
 
 } 
