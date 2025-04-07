@@ -20,10 +20,10 @@ TEST_CASE ("HarmonicDelayProcessor - Audio Processing", "[processor]")
                   << std::endl;
 
         // Set up for a simple test using normalized values
-        auto* baseTimeParam = apvts.getParameter ("baseTime");
-        auto* feedbackParam = apvts.getParameter ("feedback");
-        auto* wetDryParam = apvts.getParameter ("wetDryMix");
-        auto* timeRampParam = apvts.getParameter ("timeRamp");
+        auto* baseTimeParam = apvts.getParameter (Params::baseTimeID);
+        auto* feedbackParam = apvts.getParameter (Params::feedbackID);
+        auto* wetDryParam = apvts.getParameter (Params::wetDryMixID);
+        auto* timeRampParam = apvts.getParameter (Params::timeRampID);
 
         // Set delay time to 100ms for faster testing
         float targetDelayTime = 0.1f; // 100ms
@@ -115,9 +115,9 @@ TEST_CASE ("HarmonicDelayProcessor - Audio Processing", "[processor]")
                   << std::endl;
 
         // Set up for feedback test with shorter delay
-        auto* baseTimeParam = apvts.getParameter ("baseTime");
-        auto* feedbackParam = apvts.getParameter ("feedback");
-        auto* wetDryParam = apvts.getParameter ("wetDryMix");
+        auto* baseTimeParam = apvts.getParameter (Params::baseTimeID);
+        auto* feedbackParam = apvts.getParameter (Params::feedbackID);
+        auto* wetDryParam = apvts.getParameter (Params::wetDryMixID);
 
         // Use 100ms delay with 50% feedback
         float delayTimeValue = 0.1f; // 100ms

@@ -14,15 +14,15 @@ TEST_CASE ("BeatDivisionCalculator", "[processor]")
     // Prepare with a known sample rate/block size
     processor.prepareToPlay (44100.0, 512);
     // Force beat division mode
-    apvts.getParameter ("timeMode")->setValueNotifyingHost (1.0f);
+    apvts.getParameter (Params::timeModeID)->setValueNotifyingHost (1.0f);
     // Set feedback=0 so getTailLengthSeconds() returns pure delay time
-    apvts.getParameter ("feedback")->setValueNotifyingHost (0.0f);
+    apvts.getParameter (Params::feedbackID)->setValueNotifyingHost (0.0f);
 
     // Create a reusable buffer
     juce::AudioBuffer<float> buffer (2, 512);
     juce::MidiBuffer midiBuffer;
 
-    auto* baseTimeParameter = apvts.getParameter ("baseTime");
+    auto* baseTimeParameter = apvts.getParameter (Params::baseTimeID);
 
     SECTION ("Normalized=0.0 -> 4 Bars")
     {

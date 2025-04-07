@@ -1,13 +1,14 @@
 #pragma once
 
 #include "../source/processor/HarmonicDelayProcessor.h"
+#include "../source/params/Params.h"
 #include <iostream>
 
 // Helper function to wait for delay time to ramp to target value
 inline float waitForDelayTimeRamp (HarmonicDelayProcessor& processor, float targetDelayTime, float tolerance = 0.0001f, int maxBlocksToWait = 100)
 {
     auto& apvts = processor.getAPVTS();
-    auto* baseTimeParam = apvts.getParameter ("baseTime");
+    auto* baseTimeParam = apvts.getParameter (Params::baseTimeID);
 
     // Create a buffer for processing
     juce::AudioBuffer<float> buffer (2, 512);

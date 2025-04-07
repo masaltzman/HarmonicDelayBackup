@@ -14,10 +14,10 @@ TEST_CASE ("HarmonicDelayProcessor - Basic Setup", "[processor]")
     SECTION ("Parameter Initialization")
     {
         // We need to check the actual values using the AudioProcessor's parameter interface
-        auto* baseTimeParam = apvts.getParameter ("baseTime");
-        auto* feedbackParam = apvts.getParameter ("feedback");
-        auto* wetDryParam = apvts.getParameter ("wetDryMix");
-        auto* timeRampParam = apvts.getParameter ("timeRamp");
+        auto* baseTimeParam = apvts.getParameter (Params::baseTimeID);
+        auto* feedbackParam = apvts.getParameter (Params::feedbackID);
+        auto* wetDryParam = apvts.getParameter (Params::wetDryMixID);
+        auto* timeRampParam = apvts.getParameter (Params::timeRampID);
 
         // Check that these values match what we expect using the proper value conversion
         float baseTimeActual = baseTimeParam->convertFrom0to1 (baseTimeParam->getValue());
@@ -38,12 +38,12 @@ TEST_CASE ("HarmonicDelayProcessor - Basic Setup", "[processor]")
         REQUIRE (timeRampActual == Catch::Approx (0.25f).margin (0.01f));
 
         // Check parameter ranges
-        auto* pitchOffset = dynamic_cast<juce::AudioParameterInt*> (apvts.getParameter ("pitchOffset"));
+        auto* pitchOffset = dynamic_cast<juce::AudioParameterInt*> (apvts.getParameter (Params::pitchOffsetID));
         REQUIRE (pitchOffset != nullptr);
         REQUIRE (pitchOffset->getRange().getStart() == -12);
         REQUIRE (pitchOffset->getRange().getEnd() == 12);
 
-        auto* feedback = dynamic_cast<juce::AudioParameterFloat*> (apvts.getParameter ("feedback"));
+        auto* feedback = dynamic_cast<juce::AudioParameterFloat*> (apvts.getParameter (Params::feedbackID));
         REQUIRE (feedback != nullptr);
         REQUIRE (feedback->getNormalisableRange().end == 0.95f);
     }
@@ -61,18 +61,18 @@ TEST_CASE ("HarmonicDelayProcessor - Basic Setup", "[processor]")
     SECTION ("Parameter Value Changes")
     {
         // Test setting and getting parameter values
-        apvts.getParameter ("baseTime")->setValueNotifyingHost (apvts.getParameter ("baseTime")->convertTo0to1 (0.5f));
-        REQUIRE (apvts.getParameter ("baseTime")->convertFrom0to1 (apvts.getParameter ("baseTime")->getValue()) == Catch::Approx (0.5f));
+        apvts.getParameter (Params::baseTimeID)->setValueNotifyingHost (apvts.getParameter (Params::baseTimeID)->convertTo0to1 (0.5f));
+        REQUIRE (apvts.getParameter (Params::baseTimeID)->convertFrom0to1 (apvts.getParameter (Params::baseTimeID)->getValue()) == Catch::Approx (0.5f));
 
-        apvts.getParameter ("feedback")->setValueNotifyingHost (apvts.getParameter ("feedback")->convertTo0to1 (0.5f));
-        REQUIRE (apvts.getParameter ("feedback")->convertFrom0to1 (apvts.getParameter ("feedback")->getValue()) == Catch::Approx (0.5f));
+        apvts.getParameter (Params::feedbackID)->setValueNotifyingHost (apvts.getParameter (Params::feedbackID)->convertTo0to1 (0.5f));
+        REQUIRE (apvts.getParameter (Params::feedbackID)->convertFrom0to1 (apvts.getParameter (Params::feedbackID)->getValue()) == Catch::Approx (0.5f));
     }
 
     SECTION ("State Save/Load")
     {
         // Set some non-default values using normalized values
-        apvts.getParameter ("baseTime")->setValueNotifyingHost (apvts.getParameter ("baseTime")->convertTo0to1 (0.5f));
-        apvts.getParameter ("feedback")->setValueNotifyingHost (apvts.getParameter ("feedback")->convertTo0to1 (0.75f));
+        apvts.getParameter (Params::baseTimeID)->setValueNotifyingHost (apvts.getParameter (Params::baseTimeID)->convertTo0to1 (0.5f));
+        apvts.getParameter (Params::feedbackID)->setValueNotifyingHost (apvts.getParameter (Params::feedbackID)->convertTo0to1 (0.75f));
 
         // Save state
         juce::MemoryBlock savedState;
@@ -84,7 +84,7 @@ TEST_CASE ("HarmonicDelayProcessor - Basic Setup", "[processor]")
 
         // Verify values were restored - using convertFrom0to1 to get the actual value
         auto& newApvts = newProcessor.getAPVTS();
-        REQUIRE (newApvts.getParameter ("baseTime")->convertFrom0to1 (newApvts.getParameter ("baseTime")->getValue()) == Catch::Approx (0.5f));
-        REQUIRE (newApvts.getParameter ("feedback")->convertFrom0to1 (newApvts.getParameter ("feedback")->getValue()) == Catch::Approx (0.75f));
+        REQUIRE (newApvts.getParameter (Params::baseTimeID)->convertFrom0to1 (newApvts.getParameter (Params::baseTimeID)->getValue()) == Catch::Approx (0.5f));
+        REQUIRE (newApvts.getParameter (Params::feedbackID)->convertFrom0to1 (newApvts.getParameter (Params::feedbackID)->getValue()) == Catch::Approx (0.75f));
     }
 } 
