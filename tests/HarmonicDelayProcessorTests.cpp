@@ -206,145 +206,159 @@ TEST_CASE ("HarmonicDelayProcessor - Audio Processing", "[processor]")
         auto* baseTimeParam = apvts.getParameter ("baseTime");
         auto* feedbackParam = apvts.getParameter ("feedback");
         auto* wetDryParam = apvts.getParameter ("wetDryMix");
+        auto* timeRampParam = apvts.getParameter ("timeRamp");
 
         // Set delay time to 100ms for faster testing
-        float delayTimeValue = 0.1f; // 100ms
-        baseTimeParam->setValueNotifyingHost (baseTimeParam->convertTo0to1 (delayTimeValue));
+        float targetDelayTime = 0.1f; // 100ms
+        baseTimeParam->setValueNotifyingHost (baseTimeParam->convertTo0to1 (targetDelayTime));
         feedbackParam->setValueNotifyingHost (feedbackParam->convertTo0to1 (0.0f)); // No feedback
         wetDryParam->setValueNotifyingHost (wetDryParam->convertTo0to1 (1.0f)); // 100% wet
+        timeRampParam->setValueNotifyingHost (timeRampParam->convertTo0to1 (0.01f)); // Fast ramp time for testing
 
-        // Allow parameters to update
-        std::this_thread::sleep_for (std::chrono::milliseconds (200));
-
-        // Verify the parameters were set correctly
-        std::cout << "PARAMETERS:" << std::endl;
-        std::cout << "Base time normalized value: " << baseTimeParam->getValue() << std::endl;
-        std::cout << "Base time actual value: " << baseTimeParam->convertFrom0to1 (baseTimeParam->getValue()) << std::endl;
-        std::cout << "Current delay time: " << processor.calculateDelayTimeSeconds() << "s" << std::endl;
-        std::cout << "In samples: " << (processor.calculateDelayTimeSeconds() * 44100.0f) << std::endl;
-
-        // Create a buffer with an impulse
+        // Create a buffer for processing
         juce::AudioBuffer<float> buffer (2, 512);
-        buffer.clear();
-
-        // Use a very strong impulse
-        float impulseStrength = 100.0f;
-        buffer.setSample (0, 0, impulseStrength); // Very strong impulse to ensure signal
-        buffer.setSample (1, 0, impulseStrength); // Do both channels
-
-        std::cout << "\n--- FIRST BLOCK: SENDING IMPULSE ---" << std::endl;
-
-        // First block - should go into delay line but nothing should come out yet
         juce::MidiBuffer midiBuffer;
-        processor.processBlock (buffer, midiBuffer);
 
-        // We expect wet signal to be 0 initially (no delayed signal yet)
-        std::cout << "AFTER FIRST PROCESS BLOCK:" << std::endl;
-        std::cout << "Output at 0,0: " << buffer.getSample (0, 0) << std::endl;
+        // Process blocks until the delay time has ramped to the target value
+        std::cout << "Waiting for delay time to ramp to target value..." << std::endl;
+        bool reachedTarget = false;
+        int maxBlocksToWait = 100; // Safety limit
+        int blocksProcessed = 0;
 
-        // Now we need to process enough blocks to reach the delay time
-        const int delayInSamples = static_cast<int> (delayTimeValue * 44100.0f); // 100ms at 44.1kHz
+        while (!reachedTarget && blocksProcessed < maxBlocksToWait)
+        {
+            buffer.clear();
+            processor.processBlock (buffer, midiBuffer);
+            blocksProcessed++;
+
+            // Check if we've reached the target delay time
+            float currentDelayTime = baseTimeParam->convertFrom0to1 (baseTimeParam->getValue());
+            if (std::abs(currentDelayTime - targetDelayTime) < 0.0001f)
+            {
+                reachedTarget = true;
+                std::cout << "Reached target delay time after " << blocksProcessed << " blocks" << std::endl;
+            }
+        }
+
+        // Verify we reached the target delay time
+        REQUIRE(reachedTarget);
+        float finalDelayTime = baseTimeParam->convertFrom0to1 (baseTimeParam->getValue());
+        REQUIRE(finalDelayTime == Catch::Approx(targetDelayTime).margin(0.0001f));
+
+        // Now that we're at the target delay time, test the delay behavior
+        std::cout << "\n--- TESTING DELAY BEHAVIOR ---" << std::endl;
+        std::cout << "Target delay time: " << targetDelayTime << "s" << std::endl;
+        std::cout << "Final delay time: " << finalDelayTime << "s" << std::endl;
+
+        // Calculate exact number of samples needed for the delay
+        const float delayInSamples = finalDelayTime * 44100.0f;
         const int samplesPerBlock = buffer.getNumSamples();
-        int requiredBlocks = (delayInSamples / samplesPerBlock) + 1;
+        
+        // Account for immediate processing of the first block containing the impulse
+        // The impulse is at position 0, so we subtract the full block size
+        const int effectiveDelaySamples = static_cast<int>(delayInSamples) - samplesPerBlock;
+        
+        // Calculate expected block and position
+        const int expectedBlock = static_cast<int>(std::floor(effectiveDelaySamples / static_cast<float>(samplesPerBlock)));
+        const int expectedPosition = effectiveDelaySamples - (expectedBlock * samplesPerBlock);
+        
+        // Allow a small tolerance for interpolation effects (±3 samples)
+        const int positionTolerance = 3;
+        const int minPosition = std::max(0, expectedPosition - positionTolerance);
+        const int maxPosition = std::min(samplesPerBlock - 1, expectedPosition + positionTolerance);
 
-        std::cout << "\n--- PROCESSING " << requiredBlocks << " BLOCKS TO REACH DELAY TIME ---" << std::endl;
+        std::cout << "Delay in samples: " << delayInSamples << std::endl;
+        std::cout << "Effective delay after first block: " << effectiveDelaySamples << std::endl;
+        std::cout << "Expected block: " << expectedBlock << std::endl;
+        std::cout << "Expected position: " << expectedPosition << " (tolerance ±" << positionTolerance << ")" << std::endl;
 
-        // Process all but the last block
-        for (int block = 0; block < requiredBlocks - 1; ++block)
-        {
-            buffer.clear();
-            processor.processBlock (buffer, midiBuffer);
-        }
-
-        // Now process the final block where we expect to see the delayed signal
+        // Send the impulse
         buffer.clear();
-        std::cout << "\n--- PROCESSING FINAL BLOCK (SHOULD CONTAIN DELAYED SIGNAL) ---" << std::endl;
+        float impulseStrength = 100.0f;
+        buffer.setSample (0, 0, impulseStrength);
+        buffer.setSample (1, 0, impulseStrength);
         processor.processBlock (buffer, midiBuffer);
 
-        // Check for output signal at the expected position
-        int expectedSamplePosition = delayInSamples % samplesPerBlock;
+        // Verify no signal in the first block
+        for (int i = 0; i < samplesPerBlock; ++i)
+        {
+            float magnitude = std::abs(buffer.getSample(0, i));
+            if (magnitude > 0.0001f)
+            {
+                std::cout << "Signal detected in first block at position " << i << " with magnitude " << magnitude << std::endl;
+            }
+            REQUIRE (magnitude < 0.0001f);
+        }
 
-        std::cout << "FINAL BLOCK ANALYSIS:" << std::endl;
-        std::cout << "Expected sample position: " << expectedSamplePosition << std::endl;
-        std::cout << "Actual sample at that position: " << buffer.getSample (0, expectedSamplePosition) << std::endl;
+        // Process blocks until we reach the block before the expected delay
+        for (int block = 0; block < expectedBlock; ++block)
+        {
+            buffer.clear();
+            processor.processBlock (buffer, midiBuffer);
+            
+            // Verify no signal in intermediate blocks
+            for (int i = 0; i < samplesPerBlock; ++i)
+            {
+                float magnitude = std::abs(buffer.getSample(0, i));
+                if (magnitude > 0.0001f)
+                {
+                    std::cout << "Signal detected in block " << block << " at position " << i << " with magnitude " << magnitude << std::endl;
+                }
+                REQUIRE (magnitude < 0.0001f);
+            }
+        }
 
-        // Also scan the entire buffer to look for the strongest signal
+        // Process the final block where we expect to see the delayed signal
+        buffer.clear();
+        processor.processBlock (buffer, midiBuffer);
+
+        // Debug output for the final block
+        std::cout << "Final block contents (around expected position):" << std::endl;
+        for (int i = std::max(0, minPosition - 5); i <= std::min(samplesPerBlock - 1, maxPosition + 5); ++i)
+        {
+            float sample = buffer.getSample(0, i);
+            std::cout << "Sample " << i << ": " << sample << std::endl;
+        }
+
+        // Find the maximum value in the expected range
         float maxValue = 0.0f;
-        int maxIndex = -1;
-
-        for (int i = 0; i < buffer.getNumSamples(); i++)
+        int maxValuePosition = -1;
+        for (int i = minPosition; i <= maxPosition; ++i)
         {
-            float sample = std::abs (buffer.getSample (0, i));
-            if (sample > maxValue)
+            float magnitude = std::abs(buffer.getSample(0, i));
+            if (magnitude > maxValue)
             {
-                maxValue = sample;
-                maxIndex = i;
+                maxValue = magnitude;
+                maxValuePosition = i;
             }
         }
+        std::cout << "Max value in expected range: " << maxValue << " at position " << maxValuePosition << std::endl;
+        
+        // Due to linear interpolation, we might not get the full signal strength
+        // but we should get at least 20% of the input signal
+        REQUIRE(maxValue > 0.2f * impulseStrength);
 
-        std::cout << "Strongest signal found: " << maxValue << " at position " << maxIndex << std::endl;
-
-        // If we don't find a signal, try processing one more block
-        if (maxValue < 1.0f)
+        // Verify no significant signal before the expected range
+        for (int i = 0; i < minPosition; ++i)
         {
-            std::cout << "\n--- SIGNAL NOT FOUND, TRYING ONE MORE BLOCK ---" << std::endl;
-            buffer.clear();
-            processor.processBlock (buffer, midiBuffer);
-
-            maxValue = 0.0f;
-            maxIndex = -1;
-
-            for (int i = 0; i < buffer.getNumSamples(); i++)
+            float magnitude = std::abs(buffer.getSample(0, i));
+            if (magnitude > 0.0001f)
             {
-                float sample = std::abs (buffer.getSample (0, i));
-                if (sample > maxValue)
-                {
-                    maxValue = sample;
-                    maxIndex = i;
-                }
+                std::cout << "Signal detected before expected range at " << i << " with magnitude " << magnitude << std::endl;
             }
-
-            std::cout << "After extra block, strongest signal: " << maxValue << " at position " << maxIndex << std::endl;
+            REQUIRE (magnitude < 0.0001f);
         }
 
-        // The test passes if we find a significant signal in either attempt
-        bool hasSignal = maxValue > 1.0f;
-
-        // If we still don't see a signal, send another impulse and check if that works
-        if (!hasSignal)
+        // Verify no significant signal after the expected range
+        for (int i = maxPosition + 1; i < samplesPerBlock; ++i)
         {
-            std::cout << "\n--- TRYING DIFFERENT APPROACH: NEW IMPULSE ---" << std::endl;
-
-            // Send a new impulse
-            buffer.clear();
-            buffer.setSample (0, 0, impulseStrength);
-            buffer.setSample (1, 0, impulseStrength);
-            processor.processBlock (buffer, midiBuffer);
-
-            // Now clear and check for delayed signal after processing the exact number of blocks
-            buffer.clear();
-            for (int block = 0; block < requiredBlocks; ++block)
+            float magnitude = std::abs(buffer.getSample(0, i));
+            if (magnitude > 0.0001f)
             {
-                processor.processBlock (buffer, midiBuffer);
+                std::cout << "Signal detected after expected range at " << i << " with magnitude " << magnitude << std::endl;
             }
-
-            // Check for signal again
-            maxValue = 0.0f;
-            for (int i = 0; i < buffer.getNumSamples(); i++)
-            {
-                float sample = std::abs (buffer.getSample (0, i));
-                if (sample > maxValue)
-                {
-                    maxValue = sample;
-                }
-            }
-
-            std::cout << "After new approach, max signal: " << maxValue << std::endl;
-            hasSignal = maxValue > 1.0f;
+            REQUIRE (magnitude < 0.0001f);
         }
-
-        std::cout << "\n--- TEST RESULT: " << (hasSignal ? "PASS" : "FAIL") << " ---" << std::endl;
-        REQUIRE (hasSignal);
     }
 
     SECTION ("Feedback Path")
