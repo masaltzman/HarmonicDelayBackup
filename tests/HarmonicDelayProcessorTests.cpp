@@ -590,11 +590,17 @@ TEST_CASE ("BeatDivisionCalculator", "[processor]")
     // Allow parameter updates to settle initially
     std::this_thread::sleep_for (std::chrono::milliseconds (200));
 
+    auto* baseTimeParameter = apvts.getParameter("baseTime");
+    
+    // Constants for the test - parameter range is 0.01 to 8.0 seconds
+    const float minTime = 0.01f;
+    const float maxTime = 8.0f;
+
     SECTION ("Normalized=0.0 -> 4 Bars")
     {
         // 4 bars at 120 BPM => 8 seconds
-        auto* baseTimeParameter = apvts.getParameter("baseTime");
-        baseTimeParameter->setValue(0.0f);
+        // For 4 bars, set baseTime to minimum (0.01s) which maps to 0.0 normalized
+        baseTimeParameter->setValueNotifyingHost(baseTimeParameter->convertTo0to1(minTime));
         std::this_thread::sleep_for(std::chrono::milliseconds(200)); // Allow parameter update
         
         // Directly test the calculation function
@@ -605,12 +611,10 @@ TEST_CASE ("BeatDivisionCalculator", "[processor]")
     SECTION ("Quarter Note (1/4)")
     {
         // Quarter note at 120 BPM => 0.5 seconds (2.0s * 0.25)
-        // Need to target index 5 in a 15-item array
-        float normalizedValue = (5.0f + 0.5f) / 15.0f; // Approx 0.367
-        
-        auto* baseTimeParameter = apvts.getParameter("baseTime");
-        baseTimeParameter->setValue(normalizedValue);
-        std::this_thread::sleep_for(std::chrono::milliseconds(200)); // Allow parameter update
+        // For 1/4 note (~0.367 normalized), set baseTime to about 3.0 seconds
+        float targetValue = minTime + 0.367f * (maxTime - minTime);
+        baseTimeParameter->setValueNotifyingHost(baseTimeParameter->convertTo0to1(targetValue));
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
         
         // Directly test the calculation function
         float calculatedDelay = processor.calculateDelayTimeSeconds();
@@ -620,12 +624,10 @@ TEST_CASE ("BeatDivisionCalculator", "[processor]")
     SECTION ("Eighth Note Triplet (1/8T)")
     {
         // Eighth note triplet at 120 BPM => ~0.167 seconds (2.0s * 0.125 * 2/3)
-        // Need to target index 10 in a 15-item array
-        float normalizedValue = (10.0f + 0.5f) / 15.0f; // Approx 0.7
-        
-        auto* baseTimeParameter = apvts.getParameter("baseTime");
-        baseTimeParameter->setValue(normalizedValue);
-        std::this_thread::sleep_for(std::chrono::milliseconds(200)); // Allow parameter update
+        // For 1/8T note (~0.7 normalized), set baseTime to about 5.6 seconds
+        float targetValue = minTime + 0.7f * (maxTime - minTime);
+        baseTimeParameter->setValueNotifyingHost(baseTimeParameter->convertTo0to1(targetValue));
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
         
         // Directly test the calculation function
         float calculatedDelay = processor.calculateDelayTimeSeconds();
@@ -635,51 +637,31 @@ TEST_CASE ("BeatDivisionCalculator", "[processor]")
     SECTION ("Dotted 16th Note (1/16D)")
     {
         // Dotted 16th note at 120 BPM => ~0.1875 seconds (2.0s * 0.0625 * 1.5)
-        // Need to target index 12 in a 15-item array
+        // For 1/16D note (~0.833 normalized), set baseTime to about 6.7 seconds
         const size_t numDivisions = BeatDivisionCalculator::getNumDivisions();
-        float normalizedValue = (12.0f + 0.5f) / (float)numDivisions; // Approx 0.833
+        float normalizedValue = (12.0f + 0.5f) / (float)numDivisions; // ~0.833 - maps to 1/16D
+        float targetValue = minTime + normalizedValue * (maxTime - minTime);
 
         // Verify BeatDivisionCalculator mapping (optional sanity check)
         REQUIRE(BeatDivisionCalculator::getMultiplier(normalizedValue) == Catch::Approx(0.09375f));
-
-        // DEBUG: Direct check of baseTime parameter value 
-        auto* baseTimeParam = apvts.getRawParameterValue("baseTime");
-        float initialValue = baseTimeParam != nullptr ? baseTimeParam->load() : 0.0f;
-        std::cout << "Before setting parameter, baseTime value: " << initialValue << std::endl;
         
-        // Set parameter using setValue directly (bypasses host notification which might be ignored in test)
-        auto* baseTimeParameter = apvts.getParameter("baseTime");
-        baseTimeParameter->setValue(normalizedValue);
-        std::this_thread::sleep_for(std::chrono::milliseconds(200)); // Allow parameter update
+        baseTimeParameter->setValueNotifyingHost(baseTimeParameter->convertTo0to1(targetValue));
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
         
-        // Check actual parameter value got set
-        float actualParamValue = baseTimeParam != nullptr ? baseTimeParam->load() : 0.0f;
-        std::cout << "After setting parameter, baseTime value: " << actualParamValue << std::endl;
-        
-        // Also check value reporting from APVTS
-        float reportedValue = baseTimeParameter->getValue();
-        std::cout << "APVTS reported parameter value: " << reportedValue << std::endl;
-
         // Directly test the calculation function
         float actualDelay = processor.calculateDelayTimeSeconds();
-        std::cout << "calculateDelayTimeSeconds returned: " << actualDelay << "s" << std::endl;
         REQUIRE (actualDelay == Catch::Approx (0.1875f).margin (0.01f)); // Expected: 2.0s * 0.09375f = 0.1875s
     }
     
     SECTION ("Normalized=1.0 -> 1/32")
     {
         // 1/32 bar at 120 BPM => 0.0625 seconds
-        // Need to target index 14 (last index)
-        float normalizedValue = 1.0f;
-        std::cout << "Setting normalized value for 1/32 note: " << normalizedValue << std::endl;
-        
-        auto* baseTimeParameter = apvts.getParameter("baseTime");
-        baseTimeParameter->setValue(normalizedValue);
-        std::this_thread::sleep_for(std::chrono::milliseconds(200)); // Allow parameter update
+        // For 1/32 note (1.0 normalized), set baseTime to maximum (8.0s)
+        baseTimeParameter->setValueNotifyingHost(baseTimeParameter->convertTo0to1(maxTime));
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
         
         // Directly test the calculation function
         float calculatedDelay = processor.calculateDelayTimeSeconds();
-        std::cout << "1/32 note: calculateDelayTimeSeconds returned: " << calculatedDelay << "s" << std::endl;
         REQUIRE (calculatedDelay == Catch::Approx (0.0625f).margin (0.01f));
     }
 }

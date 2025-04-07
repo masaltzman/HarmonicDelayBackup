@@ -1,7 +1,7 @@
 #include "HarmonicDelayProcessor.h"
 #include "../ui/HarmonicDelayEditor.h"
-#include "DelayBuffer.h"
 #include "../utils/BeatDivisionCalculator.h"
+#include "DelayBuffer.h"
 namespace
 {
     // Parameter IDs
@@ -254,14 +254,19 @@ float HarmonicDelayProcessor::calculateDelayTimeSeconds() const
     float baseTime = baseTimeParam->load();
     bool isBeatMode = timeModeParam->load() > 0.5f;
 
-    if (! isBeatMode)
+    if (!isBeatMode)
     {
         // Direct time mode - use the parameter value (in seconds)
         return baseTime;
     }
     else
     {
-        // Beat division mode - calculate from current BPM and time signature
+        // Beat division mode - map baseTime from [0.01, 8.0] to [0.0, 1.0] for the calculator
+        // This allows the parameter to maintain its native range while properly mapping to beat divisions
+        float normalizedValue = juce::jmap (baseTime, minDelayMs * 0.001f, maxDelaySeconds, 0.0f, 1.0f);
+        normalizedValue = juce::jlimit (0.0f, 1.0f, normalizedValue);
+
+        // Get tempo and time signature from host
         auto positionInfoOpt = BeatDivisionCalculator::getPositionInfo (getPlayHead());
         double bpm = 120.0;
         double timeSigNum = 4.0; // Default to 4 if we can't get a real signature
@@ -273,13 +278,19 @@ float HarmonicDelayProcessor::calculateDelayTimeSeconds() const
             if (info.getBpm().hasValue())
                 bpm = *info.getBpm();
 
-            // if (info.isTimeSignatureKnown())
-            //     timeSigNum = (double) info.getTimeSignatureNumerator();
+            auto timeSignature = info.getTimeSignature();
+            double numerator = 4;
+            if (timeSignature)
+            {
+                auto ts = *timeSignature;
+                numerator = ts.numerator;
+                timeSigNum = numerator;
+            }
         }
 
-        return BeatDivisionCalculator::calculateDelaySeconds (baseTime, bpm, timeSigNum);
+        // Calculate delay time using the normalized value
+        return BeatDivisionCalculator::calculateDelaySeconds (normalizedValue, bpm, timeSigNum);
     }
-// ... existing code ...
 }
 
 float HarmonicDelayProcessor::calculatePitchModifiedDelay (float baseTimeSeconds) const
