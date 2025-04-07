@@ -8,7 +8,7 @@
 class HarmonicDelayEditor : public juce::AudioProcessorEditor
 {
 public:
-    explicit HarmonicDelayEditor (HarmonicDelayProcessor&);
+    explicit HarmonicDelayEditor (HarmonicDelayProcessor&, juce::AudioProcessorValueTreeState&);
     ~HarmonicDelayEditor() override;
 
     //==============================================================================

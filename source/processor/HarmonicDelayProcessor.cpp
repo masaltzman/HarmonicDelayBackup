@@ -29,47 +29,49 @@ juce::AudioProcessorValueTreeState::ParameterLayout HarmonicDelayProcessor::crea
 {
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
     
+    const int parameterVersionHint = 1;
+
     // Base Time (in seconds or beat divisions)
     // Use a standard range without skewing for more predictable behavior
     auto baseTime = std::make_unique<juce::AudioParameterFloat>(
-        baseTimeID, "Base Time",
+        juce::ParameterID(baseTimeID, parameterVersionHint), "Base Time",
         juce::NormalisableRange<float>(minDelayMs * 0.001f, maxDelaySeconds),
         defaultBaseTime,
         juce::AudioParameterFloatAttributes().withLabel("s"));
     
     // Pitch Offset (-12 to +12 semitones)
     auto pitchOffset = std::make_unique<juce::AudioParameterInt>(
-        pitchOffsetID, "Pitch Offset",
+        juce::ParameterID(pitchOffsetID, parameterVersionHint), "Pitch Offset",
         -12, 12, 0);
     
     // Scale Type
     auto scaleType = std::make_unique<juce::AudioParameterChoice>(
-        scaleTypeID, "Scale",
+        juce::ParameterID(scaleTypeID, parameterVersionHint), "Scale",
         juce::StringArray { "Chromatic", "Major", "Minor", "Major Pentatonic", "Minor Pentatonic" },
         0);
     
     // Time Mode (Seconds vs Beat Division)
     auto timeMode = std::make_unique<juce::AudioParameterBool>(
-        timeModeID, "Time Mode",
+        juce::ParameterID(timeModeID, parameterVersionHint), "Time Mode",
         false); // false = seconds, true = beat divisions
     
     // Feedback (0-95%)
     auto feedback = std::make_unique<juce::AudioParameterFloat>(
-        feedbackID, "Feedback",
+        juce::ParameterID(feedbackID, parameterVersionHint), "Feedback",
         juce::NormalisableRange<float>(0.0f, 0.95f),
         defaultFeedback,
         juce::AudioParameterFloatAttributes().withLabel("%"));
     
     // Wet/Dry Mix (0-100%)
     auto wetDryMix = std::make_unique<juce::AudioParameterFloat>(
-        wetDryMixID, "Mix",
+        juce::ParameterID(wetDryMixID, parameterVersionHint), "Mix",
         juce::NormalisableRange<float>(0.0f, 1.0f),
         defaultWetDry,
         juce::AudioParameterFloatAttributes().withLabel("%"));
     
     // Time Ramp (smoothing time)
     auto timeRamp = std::make_unique<juce::AudioParameterFloat>(
-        timeRampID, "Time Ramp",
+        juce::ParameterID(timeRampID, parameterVersionHint), "Time Ramp",
         juce::NormalisableRange<float>(0.01f, 1.0f, 0.01f),
         defaultTimeRamp,
         juce::AudioParameterFloatAttributes().withLabel("s"));
@@ -433,7 +435,7 @@ bool HarmonicDelayProcessor::hasEditor() const
 
 juce::AudioProcessorEditor* HarmonicDelayProcessor::createEditor()
 {
-    return new HarmonicDelayEditor (*this);
+    return new HarmonicDelayEditor (*this, apvts);
 }
 
 //==============================================================================

@@ -1,6 +1,6 @@
 #include "HarmonicDelayEditor.h"
 
-HarmonicDelayEditor::HarmonicDelayEditor (HarmonicDelayProcessor& p)
+HarmonicDelayEditor::HarmonicDelayEditor (HarmonicDelayProcessor& p, juce::AudioProcessorValueTreeState& apvts)
     : AudioProcessorEditor (&p), processorRef (p)
 {
     juce::ignoreUnused (processorRef);

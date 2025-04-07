@@ -13,18 +13,8 @@ include(PamplejuceMacOS)
 # Couple tweaks that IMO should be JUCE defaults
 include(JUCEDefaults)
 
-# Change me!
-# This is the internal name of the project and the name of JUCE's shared code target
-# Note: This cannot have spaces (it may be 2024, but you can't have it all!)
-# Worry not, JUCE's PRODUCT_NAME can have spaces (and is what DAWs display)
 set(PROJECT_NAME "HarmonicDelay")
 
-# Worry not, JUCE's PRODUCT_NAME can have spaces (and is what DAWs will display)
-# You can also just have it be the same thing as PROJECT_NAME
-# You may want to append the major version on the end of this (and PROJECT_NAME) ala:
-#   set(PROJECT_NAME "MyPlugin_v${MAJOR_VERSION}")
-# Doing so enables major versions to show up in IDEs and DAWs as separate plugins
-# allowing you to change parameters and behavior without breaking existing user projects
 set(PRODUCT_NAME "Harmonic Delay")
 
 # Change me! Used for the MacOS bundle name and Installers
@@ -45,13 +35,6 @@ project(${PROJECT_NAME} VERSION ${CURRENT_VERSION})
 # and later `git submodule update --remote --merge` to keep it up to date
 # On Github Actions, this is done as a part of actions/checkout
 add_subdirectory(JUCE)
-
-# Add CLAP format
-# add_subdirectory(modules/clap-juce-extensions EXCLUDE_FROM_ALL)
-
-# Add any other modules you want modules here, before the juce_add_plugin call
-# juce_add_module(modules/my_module)
-
 # This adds the melatonin inspector module
 add_subdirectory (modules/melatonin_inspector)
 
@@ -95,12 +78,7 @@ add_library(SharedCode INTERFACE)
 # Enable fast math, C++20 and a few other target defaults
 include(SharedCodeDefaults)
 
-
-# Manually list all .h and .cpp files for the plugin
-# If you are like me, you'll use globs for your sanity.
 # Just ensure you employ CONFIGURE_DEPENDS so the build system picks up changes
-# If you want to appease the CMake gods and avoid globs, manually add files like so:
-# set(SourceFiles Source/PluginEditor.h Source/PluginProcessor.h Source/PluginEditor.cpp Source/PluginProcessor.cpp)
 file(GLOB_RECURSE SourceFiles CONFIGURE_DEPENDS 
 "${CMAKE_CURRENT_SOURCE_DIR}/source/*/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/source/*/*.h"
 )
