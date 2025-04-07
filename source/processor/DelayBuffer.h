@@ -46,7 +46,7 @@ public:
         // Enable more verbose debugging during development
         debugCounter = 0;
         debugEvery = 1000;  // Log every 100 operations
-        enableExtraDebug = true;
+        enableExtraDebug = false;
     }
     
     void pushSample(int channel, float sample)
