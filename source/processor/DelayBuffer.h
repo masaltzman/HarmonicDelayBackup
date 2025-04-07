@@ -45,7 +45,7 @@ public:
         
         // Enable more verbose debugging during development
         debugCounter = 0;
-        debugEvery = 100;  // Log every 100 operations
+        debugEvery = 1000;  // Log every 100 operations
         enableExtraDebug = true;
     }
     
