@@ -7,6 +7,45 @@
 #include <iostream>
 #include <thread>
 
+// Helper function to wait for delay time to ramp to target value
+float waitForDelayTimeRamp (HarmonicDelayProcessor& processor, float targetDelayTime, float tolerance = 0.0001f, int maxBlocksToWait = 100)
+{
+    auto& apvts = processor.getAPVTS();
+    auto* baseTimeParam = apvts.getParameter ("baseTime");
+
+    // Create a buffer for processing
+    juce::AudioBuffer<float> buffer (2, 512);
+    juce::MidiBuffer midiBuffer;
+
+    std::cout << "Waiting for delay time to ramp to target value (" << targetDelayTime << "s)..." << std::endl;
+    bool reachedTarget = false;
+    int blocksProcessed = 0;
+    float currentDelayTime = 0.0f;
+
+    while (!reachedTarget && blocksProcessed < maxBlocksToWait)
+    {
+        buffer.clear();
+        processor.processBlock (buffer, midiBuffer);
+        blocksProcessed++;
+
+        // Check if we've reached the target delay time
+        currentDelayTime = baseTimeParam->convertFrom0to1 (baseTimeParam->getValue());
+        if (std::abs (currentDelayTime - targetDelayTime) < tolerance)
+        {
+            reachedTarget = true;
+            std::cout << "Reached target delay time after " << blocksProcessed << " blocks" << std::endl;
+        }
+    }
+
+    if (!reachedTarget)
+    {
+        std::cout << "WARNING: Did not reach target delay time after " << maxBlocksToWait
+                  << " blocks. Current: " << currentDelayTime << ", Target: " << targetDelayTime << std::endl;
+    }
+
+    return currentDelayTime;
+}
+
 TEST_CASE ("HarmonicDelayProcessor - Basic Setup", "[processor]")
 {
     HarmonicDelayProcessor processor;
@@ -90,105 +129,6 @@ TEST_CASE ("HarmonicDelayProcessor - Basic Setup", "[processor]")
     }
 }
 
-TEST_CASE ("HarmonicDelayProcessor - Delay Time Calculations", "[processor]")
-{
-    HarmonicDelayProcessor processor;
-    auto& apvts = processor.getAPVTS();
-
-    SECTION ("Time Mode Calculations")
-    {
-        // Set to time mode (not beat divisions) using normalized value (0 = false)
-        apvts.getParameter ("timeMode")->setValueNotifyingHost (0.0f);
-
-        // Test various base time values - convert to normalized values
-        float baseTimeNormalized = apvts.getParameter ("baseTime")->convertTo0to1 (0.2f);
-        apvts.getParameter ("baseTime")->setValueNotifyingHost (baseTimeNormalized);
-        // Now add a short delay for the async parameter update to complete
-        std::this_thread::sleep_for (std::chrono::milliseconds (50));
-        REQUIRE (processor.calculateDelayTimeSeconds() == Catch::Approx (0.2f).margin (0.05f));
-
-        baseTimeNormalized = apvts.getParameter ("baseTime")->convertTo0to1 (0.5f);
-        apvts.getParameter ("baseTime")->setValueNotifyingHost (baseTimeNormalized);
-        std::this_thread::sleep_for (std::chrono::milliseconds (50));
-        REQUIRE (processor.calculateDelayTimeSeconds() == Catch::Approx (0.5f).margin (0.05f));
-
-        baseTimeNormalized = apvts.getParameter ("baseTime")->convertTo0to1 (1.0f);
-        apvts.getParameter ("baseTime")->setValueNotifyingHost (baseTimeNormalized);
-        std::this_thread::sleep_for (std::chrono::milliseconds (50));
-        REQUIRE (processor.calculateDelayTimeSeconds() == Catch::Approx (1.0f).margin (0.05f));
-    }
-
-    SECTION ("Pitch Offset Calculations")
-    {
-        // Set base time to 400ms (using normalized value)
-        float baseTimeNormalized = apvts.getParameter ("baseTime")->convertTo0to1 (0.4f);
-        apvts.getParameter ("baseTime")->setValueNotifyingHost (baseTimeNormalized);
-        std::this_thread::sleep_for (std::chrono::milliseconds (50));
-
-        // Test with no pitch offset (middle/0)
-        auto* pitchOffsetParam = apvts.getParameter ("pitchOffset");
-        float zeroSemitonesNormalized = pitchOffsetParam->convertTo0to1 (0);
-        pitchOffsetParam->setValueNotifyingHost (zeroSemitonesNormalized);
-        std::this_thread::sleep_for (std::chrono::milliseconds (50));
-
-        float baseTime = processor.calculateDelayTimeSeconds();
-        float modifiedTime = processor.calculatePitchModifiedDelay (baseTime);
-        REQUIRE (modifiedTime == Catch::Approx (baseTime).margin (0.01f));
-
-        // Test with -3 semitones (should lengthen the delay)
-        float minus3SemitonesNormalized = pitchOffsetParam->convertTo0to1 (-3);
-        pitchOffsetParam->setValueNotifyingHost (minus3SemitonesNormalized);
-        std::this_thread::sleep_for (std::chrono::milliseconds (50));
-
-        baseTime = processor.calculateDelayTimeSeconds();
-        modifiedTime = processor.calculatePitchModifiedDelay (baseTime);
-        REQUIRE (modifiedTime == Catch::Approx (baseTime * std::pow (2.0f, 3.0f / 12.0f)).margin (0.01f));
-
-        // Test with +4 semitones (should shorten the delay)
-        float plus4SemitonesNormalized = pitchOffsetParam->convertTo0to1 (4);
-        pitchOffsetParam->setValueNotifyingHost (plus4SemitonesNormalized);
-        std::this_thread::sleep_for (std::chrono::milliseconds (50));
-
-        baseTime = processor.calculateDelayTimeSeconds();
-        modifiedTime = processor.calculatePitchModifiedDelay (baseTime);
-        REQUIRE (modifiedTime == Catch::Approx (baseTime * std::pow (2.0f, -4.0f / 12.0f)).margin (0.01f));
-    }
-
-    SECTION ("Delay Time Clamping")
-    {
-        auto* baseTimeParam = apvts.getParameter ("baseTime");
-        auto* pitchOffsetParam = apvts.getParameter ("pitchOffset");
-
-        // Set base time to minimum
-        float minTimeNormalized = baseTimeParam->convertTo0to1 (Params::minDelaySeconds); // 10ms
-        baseTimeParam->setValueNotifyingHost (minTimeNormalized);
-        std::this_thread::sleep_for (std::chrono::milliseconds (50));
-
-        // Adding negative pitch offset should not go below minimum
-        float min12SemitonesNormalized = pitchOffsetParam->convertTo0to1 (-12);
-        pitchOffsetParam->setValueNotifyingHost (min12SemitonesNormalized);
-        std::this_thread::sleep_for (std::chrono::milliseconds (50));
-
-        float baseTime = processor.calculateDelayTimeSeconds();
-        float modifiedTime = processor.calculatePitchModifiedDelay (baseTime);
-        REQUIRE (modifiedTime >= 0.01f); // 10ms minimum
-
-        // Set base time to maximum
-        float maxTimeNormalized = baseTimeParam->convertTo0to1 (Params::maxDelaySeconds); // 8s
-        baseTimeParam->setValueNotifyingHost (maxTimeNormalized);
-        std::this_thread::sleep_for (std::chrono::milliseconds (50));
-
-        // Adding positive pitch offset should not go above maximum
-        float plus12SemitonesNormalized = pitchOffsetParam->convertTo0to1 (12);
-        pitchOffsetParam->setValueNotifyingHost (plus12SemitonesNormalized);
-        std::this_thread::sleep_for (std::chrono::milliseconds (50));
-
-        baseTime = processor.calculateDelayTimeSeconds();
-        modifiedTime = processor.calculatePitchModifiedDelay (baseTime);
-        REQUIRE (modifiedTime <= 8.0f); // 8s maximum
-    }
-}
-
 TEST_CASE ("HarmonicDelayProcessor - Audio Processing", "[processor]")
 {
     HarmonicDelayProcessor processor;
@@ -219,31 +159,11 @@ TEST_CASE ("HarmonicDelayProcessor - Audio Processing", "[processor]")
         juce::AudioBuffer<float> buffer (2, 512);
         juce::MidiBuffer midiBuffer;
 
-        // Process blocks until the delay time has ramped to the target value
-        std::cout << "Waiting for delay time to ramp to target value..." << std::endl;
-        bool reachedTarget = false;
-        int maxBlocksToWait = 100; // Safety limit
-        int blocksProcessed = 0;
-
-        while (!reachedTarget && blocksProcessed < maxBlocksToWait)
-        {
-            buffer.clear();
-            processor.processBlock (buffer, midiBuffer);
-            blocksProcessed++;
-
-            // Check if we've reached the target delay time
-            float currentDelayTime = baseTimeParam->convertFrom0to1 (baseTimeParam->getValue());
-            if (std::abs(currentDelayTime - targetDelayTime) < 0.0001f)
-            {
-                reachedTarget = true;
-                std::cout << "Reached target delay time after " << blocksProcessed << " blocks" << std::endl;
-            }
-        }
+        // Wait for delay time to ramp to target
+        float finalDelayTime = waitForDelayTimeRamp (processor, targetDelayTime);
 
         // Verify we reached the target delay time
-        REQUIRE(reachedTarget);
-        float finalDelayTime = baseTimeParam->convertFrom0to1 (baseTimeParam->getValue());
-        REQUIRE(finalDelayTime == Catch::Approx(targetDelayTime).margin(0.0001f));
+        REQUIRE (finalDelayTime == Catch::Approx (targetDelayTime).margin (0.0001f));
 
         // Now that we're at the target delay time, test the delay behavior
         std::cout << "\n--- TESTING DELAY BEHAVIOR ---" << std::endl;
@@ -253,19 +173,19 @@ TEST_CASE ("HarmonicDelayProcessor - Audio Processing", "[processor]")
         // Calculate exact number of samples needed for the delay
         const float delayInSamples = finalDelayTime * 44100.0f;
         const int samplesPerBlock = buffer.getNumSamples();
-        
+
         // Account for immediate processing of the first block containing the impulse
         // The impulse is at position 0, so we subtract the full block size
-        const int effectiveDelaySamples = static_cast<int>(delayInSamples) - samplesPerBlock;
-        
+        const int effectiveDelaySamples = static_cast<int> (delayInSamples) - samplesPerBlock;
+
         // Calculate expected block and position
-        const int expectedBlock = static_cast<int>(std::floor(effectiveDelaySamples / static_cast<float>(samplesPerBlock)));
+        const int expectedBlock = static_cast<int> (std::floor (effectiveDelaySamples / static_cast<float> (samplesPerBlock)));
         const int expectedPosition = effectiveDelaySamples - (expectedBlock * samplesPerBlock);
-        
+
         // Allow a small tolerance for interpolation effects (±3 samples)
         const int positionTolerance = 3;
-        const int minPosition = std::max(0, expectedPosition - positionTolerance);
-        const int maxPosition = std::min(samplesPerBlock - 1, expectedPosition + positionTolerance);
+        const int minPosition = std::max (0, expectedPosition - positionTolerance);
+        const int maxPosition = std::min (samplesPerBlock - 1, expectedPosition + positionTolerance);
 
         std::cout << "Delay in samples: " << delayInSamples << std::endl;
         std::cout << "Effective delay after first block: " << effectiveDelaySamples << std::endl;
@@ -282,7 +202,7 @@ TEST_CASE ("HarmonicDelayProcessor - Audio Processing", "[processor]")
         // Verify no signal in the first block
         for (int i = 0; i < samplesPerBlock; ++i)
         {
-            float magnitude = std::abs(buffer.getSample(0, i));
+            float magnitude = std::abs (buffer.getSample (0, i));
             if (magnitude > 0.0001f)
             {
                 std::cout << "Signal detected in first block at position " << i << " with magnitude " << magnitude << std::endl;
@@ -295,11 +215,11 @@ TEST_CASE ("HarmonicDelayProcessor - Audio Processing", "[processor]")
         {
             buffer.clear();
             processor.processBlock (buffer, midiBuffer);
-            
+
             // Verify no signal in intermediate blocks
             for (int i = 0; i < samplesPerBlock; ++i)
             {
-                float magnitude = std::abs(buffer.getSample(0, i));
+                float magnitude = std::abs (buffer.getSample (0, i));
                 if (magnitude > 0.0001f)
                 {
                     std::cout << "Signal detected in block " << block << " at position " << i << " with magnitude " << magnitude << std::endl;
@@ -314,9 +234,9 @@ TEST_CASE ("HarmonicDelayProcessor - Audio Processing", "[processor]")
 
         // Debug output for the final block
         std::cout << "Final block contents (around expected position):" << std::endl;
-        for (int i = std::max(0, minPosition - 5); i <= std::min(samplesPerBlock - 1, maxPosition + 5); ++i)
+        for (int i = std::max (0, minPosition - 5); i <= std::min (samplesPerBlock - 1, maxPosition + 5); ++i)
         {
-            float sample = buffer.getSample(0, i);
+            float sample = buffer.getSample (0, i);
             std::cout << "Sample " << i << ": " << sample << std::endl;
         }
 
@@ -325,7 +245,7 @@ TEST_CASE ("HarmonicDelayProcessor - Audio Processing", "[processor]")
         int maxValuePosition = -1;
         for (int i = minPosition; i <= maxPosition; ++i)
         {
-            float magnitude = std::abs(buffer.getSample(0, i));
+            float magnitude = std::abs (buffer.getSample (0, i));
             if (magnitude > maxValue)
             {
                 maxValue = magnitude;
@@ -333,15 +253,15 @@ TEST_CASE ("HarmonicDelayProcessor - Audio Processing", "[processor]")
             }
         }
         std::cout << "Max value in expected range: " << maxValue << " at position " << maxValuePosition << std::endl;
-        
+
         // Due to linear interpolation, we might not get the full signal strength
         // but we should get at least 20% of the input signal
-        REQUIRE(maxValue > 0.2f * impulseStrength);
+        REQUIRE (maxValue > 0.2f * impulseStrength);
 
         // Verify no significant signal before the expected range
         for (int i = 0; i < minPosition; ++i)
         {
-            float magnitude = std::abs(buffer.getSample(0, i));
+            float magnitude = std::abs (buffer.getSample (0, i));
             if (magnitude > 0.0001f)
             {
                 std::cout << "Signal detected before expected range at " << i << " with magnitude " << magnitude << std::endl;
@@ -352,7 +272,7 @@ TEST_CASE ("HarmonicDelayProcessor - Audio Processing", "[processor]")
         // Verify no significant signal after the expected range
         for (int i = maxPosition + 1; i < samplesPerBlock; ++i)
         {
-            float magnitude = std::abs(buffer.getSample(0, i));
+            float magnitude = std::abs (buffer.getSample (0, i));
             if (magnitude > 0.0001f)
             {
                 std::cout << "Signal detected after expected range at " << i << " with magnitude " << magnitude << std::endl;
@@ -379,12 +299,13 @@ TEST_CASE ("HarmonicDelayProcessor - Audio Processing", "[processor]")
         feedbackParam->setValueNotifyingHost (feedbackParam->convertTo0to1 (feedbackValue));
         wetDryParam->setValueNotifyingHost (wetDryParam->convertTo0to1 (1.0f)); // 100% wet
 
-        // Allow parameters to update
-        std::this_thread::sleep_for (std::chrono::milliseconds (200));
+        // Wait for delay time to ramp to target
+        float finalDelayTime = waitForDelayTimeRamp (processor, delayTimeValue);
+        REQUIRE (finalDelayTime == Catch::Approx (delayTimeValue).margin (0.0001f));
 
         // Verify the parameters were set correctly
         std::cout << "FEEDBACK TEST PARAMETERS:" << std::endl;
-        std::cout << "Delay time: " << processor.calculateDelayTimeSeconds() << "s" << std::endl;
+        std::cout << "Delay time: " << finalDelayTime << "s" << std::endl;
         std::cout << "Feedback value: " << feedbackParam->convertFrom0to1 (feedbackParam->getValue()) << std::endl;
 
         // Create a buffer with an impulse
@@ -587,6 +508,155 @@ TEST_CASE ("HarmonicDelayProcessor - Audio Processing", "[processor]")
     processor.releaseResources();
 }
 
+TEST_CASE ("HarmonicDelayProcessor - Delay Time Calculations", "[processor]")
+{
+    HarmonicDelayProcessor processor;
+    auto& apvts = processor.getAPVTS();
+
+    // Initialize processor with a sample rate for the waitForDelayTimeRamp function
+    processor.prepareToPlay (44100.0, 512);
+
+    SECTION ("Time Mode Calculations")
+    {
+        // Set to time mode (not beat divisions) using normalized value (0 = false)
+        apvts.getParameter ("timeMode")->setValueNotifyingHost (0.0f);
+
+        // Test various base time values - convert to normalized values
+        float baseTimeNormalized = apvts.getParameter ("baseTime")->convertTo0to1 (0.2f);
+        apvts.getParameter ("baseTime")->setValueNotifyingHost (baseTimeNormalized);
+
+        // Wait for delay time to ramp to target
+        waitForDelayTimeRamp (processor, 0.2f);
+        REQUIRE (processor.calculateDelayTimeSeconds() == Catch::Approx (0.2f).margin (0.05f));
+
+        baseTimeNormalized = apvts.getParameter ("baseTime")->convertTo0to1 (0.5f);
+        apvts.getParameter ("baseTime")->setValueNotifyingHost (baseTimeNormalized);
+
+        waitForDelayTimeRamp (processor, 0.5f);
+        REQUIRE (processor.calculateDelayTimeSeconds() == Catch::Approx (0.5f).margin (0.05f));
+
+        baseTimeNormalized = apvts.getParameter ("baseTime")->convertTo0to1 (1.0f);
+        apvts.getParameter ("baseTime")->setValueNotifyingHost (baseTimeNormalized);
+
+        waitForDelayTimeRamp (processor, 1.0f);
+        REQUIRE (processor.calculateDelayTimeSeconds() == Catch::Approx (1.0f).margin (0.05f));
+    }
+
+    SECTION ("Pitch Offset Calculations")
+    {
+        // Set base time to 400ms (using normalized value)
+        float baseTimeNormalized = apvts.getParameter ("baseTime")->convertTo0to1 (0.4f);
+        apvts.getParameter ("baseTime")->setValueNotifyingHost (baseTimeNormalized);
+
+        waitForDelayTimeRamp (processor, 0.4f);
+
+        // Test with no pitch offset (middle/0)
+        auto* pitchOffsetParam = apvts.getParameter ("pitchOffset");
+        float zeroSemitonesNormalized = pitchOffsetParam->convertTo0to1 (0);
+        pitchOffsetParam->setValueNotifyingHost (zeroSemitonesNormalized);
+
+        // Process a few blocks to let the pitch offset apply
+        juce::AudioBuffer<float> buffer (2, 512);
+        juce::MidiBuffer midiBuffer;
+        for (int i = 0; i < 5; ++i)
+        {
+            buffer.clear();
+            processor.processBlock (buffer, midiBuffer);
+        }
+
+        float baseTime = processor.calculateDelayTimeSeconds();
+        float modifiedTime = processor.calculatePitchModifiedDelay (baseTime);
+        REQUIRE (modifiedTime == Catch::Approx (baseTime).margin (0.01f));
+
+        // Test with -3 semitones (should lengthen the delay)
+        float minus3SemitonesNormalized = pitchOffsetParam->convertTo0to1 (-3);
+        pitchOffsetParam->setValueNotifyingHost (minus3SemitonesNormalized);
+
+        // Process blocks to apply the pitch offset
+        for (int i = 0; i < 5; ++i)
+        {
+            buffer.clear();
+            processor.processBlock (buffer, midiBuffer);
+        }
+
+        baseTime = processor.calculateDelayTimeSeconds();
+        modifiedTime = processor.calculatePitchModifiedDelay (baseTime);
+        REQUIRE (modifiedTime == Catch::Approx (baseTime * std::pow (2.0f, 3.0f / 12.0f)).margin (0.01f));
+
+        // Test with +4 semitones (should shorten the delay)
+        float plus4SemitonesNormalized = pitchOffsetParam->convertTo0to1 (4);
+        pitchOffsetParam->setValueNotifyingHost (plus4SemitonesNormalized);
+
+        // Process blocks to apply the pitch offset
+        for (int i = 0; i < 5; ++i)
+        {
+            buffer.clear();
+            processor.processBlock (buffer, midiBuffer);
+        }
+
+        baseTime = processor.calculateDelayTimeSeconds();
+        modifiedTime = processor.calculatePitchModifiedDelay (baseTime);
+        REQUIRE (modifiedTime == Catch::Approx (baseTime * std::pow (2.0f, -4.0f / 12.0f)).margin (0.01f));
+    }
+
+    SECTION ("Delay Time Clamping")
+    {
+        auto* baseTimeParam = apvts.getParameter ("baseTime");
+        auto* pitchOffsetParam = apvts.getParameter ("pitchOffset");
+
+        // Create buffer for processing
+        juce::AudioBuffer<float> buffer (2, 512);
+        juce::MidiBuffer midiBuffer;
+
+        // Set base time to minimum
+        float minTimeNormalized = baseTimeParam->convertTo0to1 (Params::minDelaySeconds); // 10ms
+        baseTimeParam->setValueNotifyingHost (minTimeNormalized);
+
+        // Wait for the base time to ramp
+        waitForDelayTimeRamp (processor, Params::minDelaySeconds);
+
+        // Adding negative pitch offset should not go below minimum
+        float min12SemitonesNormalized = pitchOffsetParam->convertTo0to1 (-12);
+        pitchOffsetParam->setValueNotifyingHost (min12SemitonesNormalized);
+
+        // Process blocks to apply the pitch offset
+        for (int i = 0; i < 5; ++i)
+        {
+            buffer.clear();
+            processor.processBlock (buffer, midiBuffer);
+        }
+
+        float baseTime = processor.calculateDelayTimeSeconds();
+        float modifiedTime = processor.calculatePitchModifiedDelay (baseTime);
+        REQUIRE (modifiedTime >= 0.01f); // 10ms minimum
+
+        // Set base time to maximum
+        float maxTimeNormalized = baseTimeParam->convertTo0to1 (Params::maxDelaySeconds); // 8s
+        baseTimeParam->setValueNotifyingHost (maxTimeNormalized);
+
+        // Wait for the base time to ramp
+        waitForDelayTimeRamp (processor, Params::maxDelaySeconds);
+
+        // Adding positive pitch offset should not go above maximum
+        float plus12SemitonesNormalized = pitchOffsetParam->convertTo0to1 (12);
+        pitchOffsetParam->setValueNotifyingHost (plus12SemitonesNormalized);
+
+        // Process blocks to apply the pitch offset
+        for (int i = 0; i < 5; ++i)
+        {
+            buffer.clear();
+            processor.processBlock (buffer, midiBuffer);
+        }
+
+        baseTime = processor.calculateDelayTimeSeconds();
+        modifiedTime = processor.calculatePitchModifiedDelay (baseTime);
+        REQUIRE (modifiedTime <= 8.0f); // 8s maximum
+    }
+
+    // Clean up
+    processor.releaseResources();
+}
+
 TEST_CASE ("BeatDivisionCalculator", "[processor]")
 {
     HarmonicDelayProcessor processor;
@@ -597,73 +667,72 @@ TEST_CASE ("BeatDivisionCalculator", "[processor]")
     apvts.getParameter ("timeMode")->setValueNotifyingHost (1.0f);
     // Set feedback=0 so getTailLengthSeconds() returns pure delay time
     apvts.getParameter ("feedback")->setValueNotifyingHost (0.0f);
-    
+
     // Create a reusable buffer
-    juce::AudioBuffer<float> buffer(2, 512);
+    juce::AudioBuffer<float> buffer (2, 512);
     juce::MidiBuffer midiBuffer;
 
-
-    auto* baseTimeParameter = apvts.getParameter("baseTime");
+    auto* baseTimeParameter = apvts.getParameter ("baseTime");
 
     SECTION ("Normalized=0.0 -> 4 Bars")
     {
         // 4 bars at 120 BPM => 8 seconds
         // For 4 bars, set baseTime to minimum (0.01s) which maps to 0.0 normalized
-        baseTimeParameter->setValueNotifyingHost(baseTimeParameter->convertTo0to1(Params::minDelaySeconds));
-        
+        baseTimeParameter->setValueNotifyingHost (baseTimeParameter->convertTo0to1 (Params::minDelaySeconds));
+
         // Directly test the calculation function
         float calculatedDelay = processor.calculateDelayTimeSeconds();
         REQUIRE (calculatedDelay == Catch::Approx (8.0f).margin (0.01f));
     }
-    
+
     SECTION ("Quarter Note (1/4)")
     {
         // Quarter note at 120 BPM => 0.5 seconds (2.0s * 0.25)
         // For 1/4 note (~0.367 normalized), set baseTime to about 3.0 seconds
         float targetValue = Params::minDelaySeconds + 0.367f * (Params::maxDelaySeconds - Params::minDelaySeconds);
-        baseTimeParameter->setValueNotifyingHost(baseTimeParameter->convertTo0to1(targetValue));
-        
+        baseTimeParameter->setValueNotifyingHost (baseTimeParameter->convertTo0to1 (targetValue));
+
         // Directly test the calculation function
         float calculatedDelay = processor.calculateDelayTimeSeconds();
         REQUIRE (calculatedDelay == Catch::Approx (0.5f).margin (0.01f));
     }
-    
+
     SECTION ("Eighth Note Triplet (1/8T)")
     {
         // Eighth note triplet at 120 BPM => ~0.167 seconds (2.0s * 0.125 * 2/3)
         // For 1/8T note (~0.7 normalized), set baseTime to about 5.6 seconds
         float targetValue = Params::minDelaySeconds + 0.7f * (Params::maxDelaySeconds - Params::minDelaySeconds);
-        baseTimeParameter->setValueNotifyingHost(baseTimeParameter->convertTo0to1(targetValue));
-        
+        baseTimeParameter->setValueNotifyingHost (baseTimeParameter->convertTo0to1 (targetValue));
+
         // Directly test the calculation function
         float calculatedDelay = processor.calculateDelayTimeSeconds();
         REQUIRE (calculatedDelay == Catch::Approx (0.167f).margin (0.01f));
     }
-    
+
     SECTION ("Dotted 16th Note (1/16D)")
     {
         // Dotted 16th note at 120 BPM => ~0.1875 seconds (2.0s * 0.0625 * 1.5)
         // For 1/16D note (~0.833 normalized), set baseTime to about 6.7 seconds
         const size_t numDivisions = BeatDivisionCalculator::getNumDivisions();
-        float normalizedValue = (12.0f + 0.5f) / (float)numDivisions; // ~0.833 - maps to 1/16D
+        float normalizedValue = (12.0f + 0.5f) / (float) numDivisions; // ~0.833 - maps to 1/16D
         float targetValue = Params::minDelaySeconds + normalizedValue * (Params::maxDelaySeconds - Params::minDelaySeconds);
 
         // Verify BeatDivisionCalculator mapping (optional sanity check)
-        REQUIRE(BeatDivisionCalculator::getMultiplier(normalizedValue) == Catch::Approx(0.09375f));
-        
-        baseTimeParameter->setValueNotifyingHost(baseTimeParameter->convertTo0to1(targetValue));
-        
+        REQUIRE (BeatDivisionCalculator::getMultiplier (normalizedValue) == Catch::Approx (0.09375f));
+
+        baseTimeParameter->setValueNotifyingHost (baseTimeParameter->convertTo0to1 (targetValue));
+
         // Directly test the calculation function
         float actualDelay = processor.calculateDelayTimeSeconds();
         REQUIRE (actualDelay == Catch::Approx (0.1875f).margin (0.01f)); // Expected: 2.0s * 0.09375f = 0.1875s
     }
-    
+
     SECTION ("Normalized=1.0 -> 1/32")
     {
         // 1/32 bar at 120 BPM => 0.0625 seconds
         // For 1/32 note (1.0 normalized), set baseTime to maximum (8.0s)
-        baseTimeParameter->setValueNotifyingHost(baseTimeParameter->convertTo0to1(Params::maxDelaySeconds));
-        
+        baseTimeParameter->setValueNotifyingHost (baseTimeParameter->convertTo0to1 (Params::maxDelaySeconds));
+
         // Directly test the calculation function
         float calculatedDelay = processor.calculateDelayTimeSeconds();
         REQUIRE (calculatedDelay == Catch::Approx (0.0625f).margin (0.01f));
