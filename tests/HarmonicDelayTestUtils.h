@@ -42,21 +42,3 @@ inline float waitForDelayTimeRamp (HarmonicDelayProcessor& processor, float targ
 
     return currentDelayTime;
 }
-
-// Returns true if the absolute value of all samples in the buffer are < magnitude
-// If startSample and endSample are provided, only checks that range
-inline bool magnitudeLessThan (const juce::AudioBuffer<float>& buffer, float magnitude, int startSample = 0, int endSample = -1)
-{
-    if (endSample < 0)
-        endSample = buffer.getNumSamples() - 1;
-
-    for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-    {
-        for (int sample = startSample; sample <= endSample; ++sample)
-        {
-            if (std::abs (buffer.getSample (channel, sample)) >= magnitude)
-                return false;
-        }
-    }
-    return true;
-} 
