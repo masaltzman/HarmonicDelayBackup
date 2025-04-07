@@ -94,31 +94,21 @@ TEST_CASE ("HarmonicDelayProcessor - Audio Processing", "[processor]")
                 }
 
                 // Find the maximum value in the expected range
-                float maxValue = 0.0f;
-                int maxValuePosition = -1;
-                for (int i = minPosition; i <= maxPosition; ++i)
-                {
-                    float magnitude = std::abs (buffer.getSample (0, i));
-                    if (magnitude > maxValue)
-                    {
-                        maxValue = magnitude;
-                        maxValuePosition = i;
-                    }
-                }
-                std::cout << "Max value in expected range: " << maxValue << " at position " << maxValuePosition << std::endl;
+                float maxValue = buffer.getMagnitude (minPosition, maxPosition - minPosition + 1);
+                std::cout << "Max value in expected range: " << maxValue << std::endl;
 
                 // Due to linear interpolation, we might not get the full signal strength
                 // but we should get at least 20% of the input signal
                 REQUIRE (maxValue > 0.2f * impulseStrength);
 
                 // Verify no significant signal before and after the expected range
-                REQUIRE (magnitudeLessThan (buffer, 0.0001f, 0, minPosition - 1));
-                REQUIRE (magnitudeLessThan (buffer, 0.0001f, maxPosition + 1, samplesPerBlock - 1));
+                REQUIRE (buffer.getMagnitude (0, minPosition) < 0.0001f);
+                REQUIRE (buffer.getMagnitude (maxPosition + 1, samplesPerBlock - maxPosition - 1) < 0.0001f);
             }
             else
             {
                 // Verify no signal in intermediate blocks
-                REQUIRE (magnitudeLessThan (buffer, 0.0001f));
+                REQUIRE (buffer.getMagnitude (0, samplesPerBlock) < 0.0001f);
             }
         }
     }

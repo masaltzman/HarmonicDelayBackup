@@ -58,18 +58,4 @@ inline bool magnitudeLessThan (const juce::AudioBuffer<float>& buffer, float mag
         }
     }
     return true;
-}
-
-// Returns true if the absolute value of at least one sample in the given range is > magnitude
-inline bool magnitudeGreaterThan (const juce::AudioBuffer<float>& buffer, float magnitude, int startSample, int endSample)
-{
-    for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-    {
-        for (int sample = startSample; sample <= endSample; ++sample)
-        {
-            if (std::abs (buffer.getSample (channel, sample)) > magnitude)
-                return true;
-        }
-    }
-    return false;
 } 
