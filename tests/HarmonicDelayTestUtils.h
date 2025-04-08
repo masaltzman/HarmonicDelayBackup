@@ -6,11 +6,7 @@
 
 // Helper function to wait for delay time to ramp to target value
 inline float waitForDelayTimeRamp (HarmonicDelayProcessor& processor, float targetDelayTime, float tolerance = 0.0001f, int maxBlocksToWait = 100)
-{
-    auto& apvts = processor.getAPVTS();
-    auto* baseTimeParam = apvts.getParameter (Params::baseTimeID);
-
-    // Create a buffer for processing
+{    // Create a buffer for processing
     juce::AudioBuffer<float> buffer (2, 512);
     juce::MidiBuffer midiBuffer;
 
@@ -19,6 +15,11 @@ inline float waitForDelayTimeRamp (HarmonicDelayProcessor& processor, float targ
     int blocksProcessed = 0;
     float currentDelayTime = 0.0f;
 
+    // Process one initial block before starting the check loop
+    buffer.clear();
+    processor.processBlock (buffer, midiBuffer);
+    blocksProcessed++;
+
     while (!reachedTarget && blocksProcessed < maxBlocksToWait)
     {
         buffer.clear();
@@ -26,7 +27,7 @@ inline float waitForDelayTimeRamp (HarmonicDelayProcessor& processor, float targ
         blocksProcessed++;
 
         // Check if we've reached the target delay time
-        currentDelayTime = baseTimeParam->convertFrom0to1 (baseTimeParam->getValue());
+        currentDelayTime = processor.getSmoothedDelayTime();
         if (std::abs (currentDelayTime - targetDelayTime) < tolerance)
         {
             reachedTarget = true;

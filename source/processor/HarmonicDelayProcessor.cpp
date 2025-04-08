@@ -150,7 +150,6 @@ double HarmonicDelayProcessor::getTailLengthSeconds() const
     if (baseTimeParam == nullptr || feedbackParam == nullptr)
         return 0.0;
 
-    float baseTime = baseTimeParam->load();
     float feedback = feedbackParam->load();
 
     // Calculate the base delay time in seconds
@@ -212,7 +211,7 @@ void HarmonicDelayProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
     // Create processing spec for delay line
     juce::dsp::ProcessSpec spec;
     spec.sampleRate = sampleRate;
-    spec.maximumBlockSize = samplesPerBlock;
+    spec.maximumBlockSize = static_cast<unsigned int> (samplesPerBlock);
     spec.numChannels = 2; // Stereo for now
 
     // Create and prepare new delay buffer
@@ -233,7 +232,7 @@ void HarmonicDelayProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
     initialDelayTime = calculatePitchModifiedDelay (initialDelayTime);
     smoothedDelayTime.setCurrentAndTargetValue (initialDelayTime);
 
-    smoothedValuesForBlock.resize (samplesPerBlock);
+    smoothedValuesForBlock.resize (static_cast<size_t> (samplesPerBlock * 8));
 }
 
 void HarmonicDelayProcessor::releaseResources()
@@ -337,6 +336,11 @@ float HarmonicDelayProcessor::calculatePitchModifiedDelay (float baseTimeSeconds
     return juce::jlimit (Params::minDelaySeconds, Params::maxDelaySeconds, modifiedTime);
 }
 
+float HarmonicDelayProcessor::getSmoothedDelayTime() const
+{
+    return currentSmoothedDelayTime;
+}
+
 void HarmonicDelayProcessor::updateSmoothedValues()
 {
     // Calculate the target delay time
@@ -390,9 +394,10 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
 
     // Pre-calculate all smoothed values for this block
     auto numSamples = buffer.getNumSamples();
-    smoothedValuesForBlock.resize (numSamples);
 
-    for (int i = 0; i < numSamples; ++i)
+    jassert (smoothedValuesForBlock.size() >= numSamples);
+
+    for (size_t i = 0; i < static_cast<size_t> (numSamples); ++i)
     {
         smoothedValuesForBlock[i] = smoothedDelayTime.getNextValue();
     }
@@ -412,13 +417,13 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     {
         auto* channelData = buffer.getWritePointer (channel);
 
-        for (int i = 0; i < numSamples; ++i)
+        for (size_t i = 0; i < static_cast<size_t> (numSamples); ++i)
         {
             // Get the current dry sample
             float drySample = channelData[i];
 
             // Calculate delay time in samples
-            float delaySamples = smoothedValuesForBlock[i] * currentSampleRateValue;
+            float delaySamples = smoothedValuesForBlock[i] * static_cast<float> (currentSampleRateValue);
             delaySamples = std::max (1.0f, delaySamples); // Ensure valid delay
 
             // Get the delayed sample
@@ -434,6 +439,7 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
             channelData[i] = (drySample * (1.0f - wetDry)) + (delayedSample * wetDry);
         }
     }
+    currentSmoothedDelayTime = smoothedValuesForBlock[static_cast<size_t> (numSamples - 1)];
 }
 
 //==============================================================================

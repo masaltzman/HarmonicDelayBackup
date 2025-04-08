@@ -11,6 +11,20 @@ int main (int argc, char* argv[])
     // It's nicer DX when placed here vs. manually in Catch2 SECTIONs
     juce::ScopedJuceInitialiser_GUI gui;
 
+    // char* catchArgs[] = {
+    //     argv[0],          // binary name
+    //     "HarmonicDelayProcessor - Audio Processing"  // test name or [tag]
+    // };
+
+    // int catchArgc = sizeof(catchArgs) / sizeof(catchArgs[0]);
+    // argc = catchArgc;
+    // argv = catchArgs;
+    
+
+    for (int i = 0; i < argc; i++)
+    {
+        std::cout << "argv[" << i << "] = " << argv[i] << std::endl;
+    }
     const int result = Catch::Session().run (argc, argv);
 
     return result;

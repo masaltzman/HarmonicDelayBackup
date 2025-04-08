@@ -53,6 +53,7 @@ public:
     // Public for testing
     float calculateDelayTimeSeconds() const;
     float calculatePitchModifiedDelay(float baseTimeSeconds) const;
+    float getSmoothedDelayTime() const;
 
 private:
     // Helper methods
@@ -71,6 +72,6 @@ private:
     juce::SmoothedValue<float> smoothedDelayTime;
     std::vector<float> smoothedValuesForBlock;
     float lastRampTime { -1.0f }; // To track changes in ramp time parameter
-
+    std::atomic<float> currentSmoothedDelayTime { 0.0f };
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HarmonicDelayProcessor)
 };

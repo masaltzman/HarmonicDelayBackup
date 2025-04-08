@@ -159,20 +159,17 @@ TEST_CASE ("HarmonicDelayProcessor - Audio Processing", "[processor]")
         // Calculate number of blocks needed for the delay
         const int samplesPerBlock = buffer.getNumSamples();
         const int delayInSamples = static_cast<int> (delayTimeValue * 44100.0f);
-        int requiredBlocks = (delayInSamples / samplesPerBlock); 
+        int requiredBlocks = (delayInSamples / samplesPerBlock) + 1; 
 
         std::cout << "\n--- PROCESSING " << requiredBlocks << " BLOCKS TO GET FIRST ECHO ---" << std::endl;
 
         // Process until first echo, all but the last block
         for (int block = 0; block < requiredBlocks - 1; ++block) // requiredBlocks - 1 because the first block with the impulse is included
         {
+            buffer.clear();
             processor.processBlock (buffer, midiBuffer);
             std::cout << "Processed block " << block << " with magnitude " << buffer.getMagnitude (0, samplesPerBlock) << std::endl;
         }
-
-        // Process the final block where we expect to see the first echo
-        std::cout << "\n--- PROCESSING FINAL BLOCK FOR FIRST ECHO ---" << std::endl;
-        processor.processBlock (buffer, midiBuffer);
 
         // Check for output at the expected position
         int expectedSamplePosition = delayInSamples % samplesPerBlock;
@@ -182,23 +179,10 @@ TEST_CASE ("HarmonicDelayProcessor - Audio Processing", "[processor]")
         std::cout << "Value at expected position: " << buffer.getSample (0, expectedSamplePosition) << std::endl;
 
         // Scan the entire buffer for the first echo
-        float firstEchoMax = 0.0f;
-        int firstEchoPosition = -1;
+        float firstEchoLevel = buffer.getMagnitude (0, buffer.getNumSamples());
 
-        for (int i = 0; i < buffer.getNumSamples(); i++)
-        {
-            float sample = std::abs (buffer.getSample (0, i));
-            if (sample > firstEchoMax)
-            {
-                firstEchoMax = sample;
-                firstEchoPosition = i;
-            }
-        }
+        REQUIRE (firstEchoLevel > 1.0f);
 
-        std::cout << "Strongest first echo: " << firstEchoMax << " at position " << firstEchoPosition << std::endl;
-        REQUIRE (firstEchoMax > 1.0f);
-
-        float firstEchoLevel = firstEchoMax;
         std::cout << "\n--- FIRST ECHO FOUND: " << firstEchoLevel << " ---" << std::endl;
 
         // Clear the buffer and process to get the second echo
@@ -206,65 +190,27 @@ TEST_CASE ("HarmonicDelayProcessor - Audio Processing", "[processor]")
         std::cout << "\n--- PROCESSING " << requiredBlocks << " BLOCKS TO GET SECOND ECHO ---" << std::endl;
 
         // Process all but the last block
-        for (int block = 0; block < requiredBlocks - 1; ++block)
+        for (int block = 0; block < requiredBlocks; ++block)
         {
-            processor.processBlock (buffer, midiBuffer);
-        }
-
-        // Process the final block where we expect the second echo
-        buffer.clear();
-        std::cout << "\n--- PROCESSING FINAL BLOCK FOR SECOND ECHO ---" << std::endl;
-        processor.processBlock (buffer, midiBuffer);
-
-        // Scan for the second echo
-        float secondEchoMax = 0.0f;
-        int secondEchoPosition = -1;
-
-        for (int i = 0; i < buffer.getNumSamples(); i++)
-        {
-            float sample = std::abs (buffer.getSample (0, i));
-            if (sample > secondEchoMax)
-            {
-                secondEchoMax = sample;
-                secondEchoPosition = i;
-            }
-        }
-
-        std::cout << "SECOND ECHO ANALYSIS:" << std::endl;
-        std::cout << "Strongest second echo: " << secondEchoMax << " at position " << secondEchoPosition << std::endl;
-
-        // If we didn't find the second echo, try one more block
-        if (secondEchoMax < 0.1f)
-        {
-            std::cout << "\n--- SECOND ECHO NOT FOUND, TRYING ONE MORE BLOCK ---" << std::endl;
             buffer.clear();
             processor.processBlock (buffer, midiBuffer);
-
-            secondEchoMax = 0.0f;
-            secondEchoPosition = -1;
-
-            for (int i = 0; i < buffer.getNumSamples(); i++)
-            {
-                float sample = std::abs (buffer.getSample (0, i));
-                if (sample > secondEchoMax)
-                {
-                    secondEchoMax = sample;
-                    secondEchoPosition = i;
-                }
-            }
-
-            std::cout << "After extra block, second echo: " << secondEchoMax << " at " << secondEchoPosition << std::endl;
         }
 
+        // Scan for the second echo
+        float secondEchoLevel = buffer.getMagnitude (0, buffer.getNumSamples());
+
+        std::cout << "SECOND ECHO ANALYSIS:" << std::endl;
+        std::cout << "Strongest second echo: " << secondEchoLevel << std::endl;
+
         // Check feedback ratio
-        float feedbackRatio = secondEchoMax / firstEchoLevel;
+        float feedbackRatio = secondEchoLevel / firstEchoLevel;
         std::cout << "Feedback ratio: " << feedbackRatio << " (expected around " << feedbackValue << ")" << std::endl;
 
         // Second echo should be present
-        REQUIRE (secondEchoMax > 0.1f);
+        REQUIRE (secondEchoLevel > impulseStrength * 0.2 * feedbackValue);
 
         // Second echo should be less than first echo
-        REQUIRE (secondEchoMax < firstEchoLevel);
+        REQUIRE (secondEchoLevel < firstEchoLevel);
 
         // Crude check for approximate 50% feedback (with wider margin)
         REQUIRE (feedbackRatio >= feedbackValue * 0.5f); // Lower bound

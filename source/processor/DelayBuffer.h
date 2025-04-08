@@ -28,7 +28,7 @@ public:
         
         // Initialize the buffer with silence - CRITICAL
         // Fill the entire buffer with zeros so we have valid samples to read
-        for (int ch = 0; ch < spec.numChannels; ++ch)
+        for (int ch = 0; ch < static_cast<int> (spec.numChannels); ++ch)
         {
             for (int i = 0; i < maxDelaySamples; ++i)
             {
