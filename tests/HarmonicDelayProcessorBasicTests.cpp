@@ -1,9 +1,9 @@
-#include "../source/processor/HarmonicDelayProcessor.h"
 #include "../source/params/Params.h"
-#include "HarmonicDelayTestUtils.h" // For waitForDelayTimeRamp
+#include "../source/processor/HarmonicDelayProcessor.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <iostream>
 
 TEST_CASE ("HarmonicDelayProcessor - Basic Setup", "[processor]")
@@ -45,17 +45,7 @@ TEST_CASE ("HarmonicDelayProcessor - Basic Setup", "[processor]")
 
         auto* feedback = dynamic_cast<juce::AudioParameterFloat*> (apvts.getParameter (Params::feedbackID));
         REQUIRE (feedback != nullptr);
-        REQUIRE (feedback->getNormalisableRange().end == 0.95f);
-    }
-
-    SECTION ("Delay Buffer Management")
-    {
-        // Before prepare, buffer should be nullptr
-        processor.prepareToPlay (44100.0, 512);
-
-        // After prepare, buffer should be allocated
-        processor.releaseResources();
-        // After release, buffer should be nullptr again
+        REQUIRE (feedback->getNormalisableRange().end == Catch::Approx (0.95f));
     }
 
     SECTION ("Parameter Value Changes")
@@ -70,9 +60,20 @@ TEST_CASE ("HarmonicDelayProcessor - Basic Setup", "[processor]")
 
     SECTION ("State Save/Load")
     {
-        // Set some non-default values using normalized values
-        apvts.getParameter (Params::baseTimeID)->setValueNotifyingHost (apvts.getParameter (Params::baseTimeID)->convertTo0to1 (0.5f));
-        apvts.getParameter (Params::feedbackID)->setValueNotifyingHost (apvts.getParameter (Params::feedbackID)->convertTo0to1 (0.75f));
+        auto* baseTimeParam = dynamic_cast<juce::AudioParameterFloat*> (apvts.getParameter (Params::baseTimeID));
+        *baseTimeParam = baseTimeParam->convertTo0to1 (4.0f);
+
+        auto* feedbackParam = dynamic_cast<juce::AudioParameterFloat*> (apvts.getParameter (Params::feedbackID));
+        *feedbackParam = feedbackParam->convertTo0to1 (0.5f);
+
+        auto* wetDryParam = dynamic_cast<juce::AudioParameterFloat*> (apvts.getParameter (Params::wetDryMixID));
+        *wetDryParam = 0.5f;
+
+        auto* timeRampParam = dynamic_cast<juce::AudioParameterFloat*> (apvts.getParameter (Params::timeRampID));
+        *timeRampParam = timeRampParam->convertTo0to1 (0.4f);
+
+        auto* pitchOffsetParam = dynamic_cast<juce::AudioParameterInt*> (apvts.getParameter (Params::pitchOffsetID));
+        *pitchOffsetParam = -1;
 
         // Save state
         juce::MemoryBlock savedState;
@@ -84,7 +85,20 @@ TEST_CASE ("HarmonicDelayProcessor - Basic Setup", "[processor]")
 
         // Verify values were restored - using convertFrom0to1 to get the actual value
         auto& newApvts = newProcessor.getAPVTS();
-        REQUIRE (newApvts.getParameter (Params::baseTimeID)->convertFrom0to1 (newApvts.getParameter (Params::baseTimeID)->getValue()) == Catch::Approx (0.5f));
-        REQUIRE (newApvts.getParameter (Params::feedbackID)->convertFrom0to1 (newApvts.getParameter (Params::feedbackID)->getValue()) == Catch::Approx (0.75f));
+
+        auto* newBaseTimeParam = dynamic_cast<juce::AudioParameterFloat*> (newApvts.getParameter (Params::baseTimeID));
+        REQUIRE_THAT (newBaseTimeParam->get(), Catch::Matchers::WithinRel (newBaseTimeParam->convertTo0to1 (4.0f), 0.01f));
+
+        auto* newFeedbackParam = dynamic_cast<juce::AudioParameterFloat*> (newApvts.getParameter (Params::feedbackID));
+        REQUIRE_THAT (newFeedbackParam->get(), Catch::Matchers::WithinRel (newFeedbackParam->convertTo0to1 (0.5f), 0.01f));
+
+        auto* newWetDryParam = dynamic_cast<juce::AudioParameterFloat*> (newApvts.getParameter (Params::wetDryMixID));
+        REQUIRE_THAT (newWetDryParam->get(), Catch::Matchers::WithinRel (0.5f, 0.01f));
+
+        auto* newTimeRampParam = dynamic_cast<juce::AudioParameterFloat*> (newApvts.getParameter (Params::timeRampID));
+        REQUIRE_THAT (newTimeRampParam->get(), Catch::Matchers::WithinRel (newTimeRampParam->convertTo0to1 (0.4f), 0.01f));
+
+        auto* newPitchOffsetParam = dynamic_cast<juce::AudioParameterInt*> (newApvts.getParameter (Params::pitchOffsetID));
+        REQUIRE (newPitchOffsetParam->get() == -1);
     }
-} 
+}
