@@ -51,15 +51,15 @@ public:
     const juce::AudioProcessorValueTreeState& getAPVTS() const { return apvts; }
     
     // Public for testing
-    float calculateDelayTimeSeconds() const;
+    float calculateDelayTimeSeconds(juce::AudioPlayHead* playHead) const;
     float calculatePitchModifiedDelay(float baseTimeSeconds) const;
     float getSmoothedDelayTime() const;
 
 private:
     // Helper methods
     void initializeParameters();
-    void updateSmoothedValues();
-
+    void updateSmoothedValues(juce::AudioPlayHead* playHead);
+    void updatePitchStepSequencer(juce::AudioPlayHead* playHead);
     // Parameter management
     juce::AudioProcessorValueTreeState apvts;
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();

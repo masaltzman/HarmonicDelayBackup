@@ -223,6 +223,30 @@ void PitchOffsetComponent::resized()
     slider->setBounds(bounds);
 }
 
+// //==============================================================================
+// SequencerLED::SequencerLED()
+// {
+//     setSize(static_cast<int>(ledSize), static_cast<int>(ledSize));
+// }
+
+// void SequencerLED::paint(juce::Graphics& g)
+// {
+//     auto bounds = getLocalBounds().toFloat();
+//     bounds = bounds.reduced(ledMargin);
+
+//     g.setColour(isOn ? juce::Colours::red : juce::Colours::red.darker(0.5f));
+//     g.fillEllipse(bounds);
+// }
+
+// void SequencerLED::setState(bool newState)
+// {
+//     if (isOn != newState)
+//     {
+//         isOn = newState;
+//         repaint();
+//     }
+// }
+
 //==============================================================================
 HarmonicDelayEditor::HarmonicDelayEditor(HarmonicDelayProcessor& p, juce::AudioProcessorValueTreeState& apvts)
     : AudioProcessorEditor(&p), processorRef(p), apvtsRef(apvts)
@@ -234,6 +258,10 @@ HarmonicDelayEditor::HarmonicDelayEditor(HarmonicDelayProcessor& p, juce::AudioP
     // Create the pitch offset component
     pitchOffsetControl = std::make_unique<PitchOffsetComponent>(apvts);
     addAndMakeVisible(pitchOffsetControl.get());
+
+    // Create the pitch step sequencer
+    pitchStepSequencer = std::make_unique<PitchStepSequencer>();
+    addAndMakeVisible(pitchStepSequencer.get());
 
     // Create and setup the feedback slider
     feedbackSlider = std::make_unique<juce::Slider>(juce::Slider::RotaryHorizontalVerticalDrag,
@@ -306,7 +334,7 @@ HarmonicDelayEditor::HarmonicDelayEditor(HarmonicDelayProcessor& p, juce::AudioP
     };
 
     // Set the editor size
-    setSize(600, 400);
+    setSize(600, 650);
 }
 
 HarmonicDelayEditor::~HarmonicDelayEditor()
@@ -340,7 +368,7 @@ void HarmonicDelayEditor::resized()
     pitchOffsetControl->setBounds(pitchArea.reduced(10));
 
     // Bottom section for feedback, mix, and ramp
-    auto bottomSection = bounds;
+    auto bottomSection = bounds.removeFromTop(100);
     auto sliderWidth = bottomSection.getWidth() / 3;
 
     auto feedbackArea = bottomSection.removeFromLeft(sliderWidth);
@@ -354,6 +382,9 @@ void HarmonicDelayEditor::resized()
     auto rampArea = bottomSection;
     timeRampLabel->setBounds(rampArea.removeFromTop(20));
     timeRampSlider->setBounds(rampArea.reduced(5));
+
+    // Sequencer section
+    pitchStepSequencer->setBounds(bounds);
 
     // Place the inspect button at the bottom right
     inspectButton.setBounds(getWidth() - 120, getHeight() - 40, 100, 30);

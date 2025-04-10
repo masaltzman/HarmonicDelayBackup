@@ -1,8 +1,8 @@
 #include "HarmonicDelayProcessor.h"
+#include "../params/Params.h"
 #include "../ui/HarmonicDelayEditor.h"
 #include "../utils/BeatDivisionCalculator.h"
 #include "DelayBuffer.h"
-#include "../params/Params.h"
 namespace
 {
 
@@ -78,10 +78,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout HarmonicDelayProcessor::crea
 
     // Time Ramp (smoothing time)
     auto timeRamp = std::make_unique<juce::AudioParameterFloat> (
-        juce::ParameterID (Params::timeRampID, parameterVersionHint), 
-        "Time Ramp", 
-        juce::NormalisableRange<float> (0.01f, 1.0f, 0.01f), 
-        defaultTimeRamp, 
+        juce::ParameterID (Params::timeRampID, parameterVersionHint),
+        "Time Ramp",
+        juce::NormalisableRange<float> (0.01f, 1.0f, 0.01f),
+        defaultTimeRamp,
         juce::AudioParameterFloatAttributes().withLabel ("s"));
 
     layout.add (std::move (baseTime),
@@ -97,8 +97,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout HarmonicDelayProcessor::crea
 
 HarmonicDelayProcessor::HarmonicDelayProcessor()
     : AudioProcessor (BusesProperties()
-                          .withInput ("Input", juce::AudioChannelSet::stereo(), true)
-                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+              .withInput ("Input", juce::AudioChannelSet::stereo(), true)
+              .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "Parameters", createParameterLayout())
 {
     // Initialize with nullptr buffer
@@ -153,7 +153,7 @@ double HarmonicDelayProcessor::getTailLengthSeconds() const
     float feedback = feedbackParam->load();
 
     // Calculate the base delay time in seconds
-    float delayTime = calculateDelayTimeSeconds();
+    float delayTime = calculateDelayTimeSeconds (getPlayHead());
 
     // Apply pitch modifications if necessary
     delayTime = calculatePitchModifiedDelay (delayTime);
@@ -228,7 +228,7 @@ void HarmonicDelayProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
     smoothedDelayTime.reset (sampleRate, initialRampTime);
 
     // Initialize with the current delay time to avoid initial ramp
-    float initialDelayTime = calculateDelayTimeSeconds();
+    float initialDelayTime = calculateDelayTimeSeconds (getPlayHead());
     initialDelayTime = calculatePitchModifiedDelay (initialDelayTime);
     smoothedDelayTime.setCurrentAndTargetValue (initialDelayTime);
 
@@ -254,7 +254,7 @@ bool HarmonicDelayProcessor::isBusesLayoutSupported (const BusesLayout& layouts)
         && layouts.getMainOutputChannelSet() != juce::AudioChannelSet::stereo())
         return false;
 
-        // This checks if the input layout matches the output layout
+    // This checks if the input layout matches the output layout
     #if !JucePlugin_IsSynth
     if (layouts.getMainOutputChannelSet() != layouts.getMainInputChannelSet())
         return false;
@@ -265,7 +265,7 @@ bool HarmonicDelayProcessor::isBusesLayoutSupported (const BusesLayout& layouts)
 }
 
 // Helper methods
-float HarmonicDelayProcessor::calculateDelayTimeSeconds() const
+float HarmonicDelayProcessor::calculateDelayTimeSeconds (juce::AudioPlayHead* jucePlayHead) const
 {
     auto* baseTimeParam = apvts.getRawParameterValue (Params::baseTimeID);
     auto* timeModeParam = apvts.getRawParameterValue (Params::timeModeID);
@@ -289,7 +289,7 @@ float HarmonicDelayProcessor::calculateDelayTimeSeconds() const
         normalizedValue = juce::jlimit (0.0f, 1.0f, normalizedValue);
 
         // Get tempo and time signature from host
-        auto positionInfoOpt = BeatDivisionCalculator::getPositionInfo (getPlayHead());
+        auto positionInfoOpt = BeatDivisionCalculator::getPositionInfo (jucePlayHead);
         double bpm = 120.0;
         double timeSigNum = 4.0; // Default to 4 if we can't get a real signature
 
@@ -341,10 +341,10 @@ float HarmonicDelayProcessor::getSmoothedDelayTime() const
     return currentSmoothedDelayTime;
 }
 
-void HarmonicDelayProcessor::updateSmoothedValues()
+void HarmonicDelayProcessor::updateSmoothedValues (juce::AudioPlayHead* playHead)
 {
     // Calculate the target delay time
-    float baseTime = calculateDelayTimeSeconds();
+    float baseTime = calculateDelayTimeSeconds (playHead);
     float targetDelayTime = calculatePitchModifiedDelay (baseTime);
 
     // Get the current ramp time from parameters
@@ -364,6 +364,66 @@ void HarmonicDelayProcessor::updateSmoothedValues()
     smoothedDelayTime.setTargetValue (targetDelayTime);
 }
 
+//==============================================================================
+bool HarmonicDelayProcessor::hasEditor() const
+{
+    return true; // (change this to false if you choose to not supply an editor)
+}
+
+juce::AudioProcessorEditor* HarmonicDelayProcessor::createEditor()
+{
+    return new HarmonicDelayEditor (*this, apvts);
+}
+
+//==============================================================================
+void HarmonicDelayProcessor::getStateInformation (juce::MemoryBlock& destData)
+{
+    auto state = apvts.copyState();
+    std::unique_ptr<juce::XmlElement> xml (state.createXml());
+    copyXmlToBinary (*xml, destData);
+}
+
+void HarmonicDelayProcessor::setStateInformation (const void* data, int sizeInBytes)
+{
+    std::unique_ptr<juce::XmlElement> xmlState (getXmlFromBinary (data, sizeInBytes));
+    if (xmlState != nullptr)
+        apvts.replaceState (juce::ValueTree::fromXml (*xmlState));
+}
+
+//==============================================================================
+// This creates new instances of the plugin..
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
+{
+    return new HarmonicDelayProcessor();
+}
+
+void HarmonicDelayProcessor::updatePitchStepSequencer (juce::AudioPlayHead* jucePlayHead)
+{
+    // auto* stepsPerQuarterParam = apvts.getRawParameterValue (Params::stepsPerQuarterID);
+    // if (jucePlayHead != nullptr)
+    // {
+    //     auto positionInfoOpt = BeatDivisionCalculator::getPositionInfo (jucePlayHead);
+    //     if (positionInfoOpt.hasValue())
+    //     {
+    //         auto posInfo = *positionInfoOpt;
+    //         if (posInfo.getPpqPosition().hasValue())
+    //         {
+    //             double ppqPosition = *posInfo.getPpqPosition();
+    //             double ppqPerStep = 1.0 / stepsPerQuarter; // e.g., 4 = 16th notes
+    //     }
+    // } else {
+    //     return;
+    // }
+    // auto* pitchOffsetParam = apvts.getRawParameterValue (Params::pitchOffsetID);
+    // if (pitchOffsetParam == nullptr)
+    //     return;
+
+    // int pitchOffset = static_cast<int> (pitchOffsetParam->load());
+    // double ppqPosition = posInfo.ppqPosition;
+    // double ppqPerStep = 1.0 / stepsPerQuarter; // e.g., 4 = 16th notes
+    // int currentStep = static_cast<int> (ppqPosition / ppqPerStep);
+}
+
 void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
     juce::ignoreUnused (midiMessages);
@@ -381,8 +441,10 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     if (!delayBufferReadPtr)
         return; // Early return if buffer not initialized
 
+    auto jucePlayHead = getPlayHead();
     // Update smoothed values for this block
-    updateSmoothedValues();
+    updateSmoothedValues (jucePlayHead);
+    updatePitchStepSequencer (jucePlayHead);
 
     // Get feedback parameter
     auto* feedbackParam = apvts.getRawParameterValue (Params::feedbackID);
@@ -440,37 +502,4 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
         }
     }
     currentSmoothedDelayTime = smoothedValuesForBlock[static_cast<size_t> (numSamples - 1)];
-}
-
-//==============================================================================
-bool HarmonicDelayProcessor::hasEditor() const
-{
-    return true; // (change this to false if you choose to not supply an editor)
-}
-
-juce::AudioProcessorEditor* HarmonicDelayProcessor::createEditor()
-{
-    return new HarmonicDelayEditor (*this, apvts);
-}
-
-//==============================================================================
-void HarmonicDelayProcessor::getStateInformation (juce::MemoryBlock& destData)
-{
-    auto state = apvts.copyState();
-    std::unique_ptr<juce::XmlElement> xml (state.createXml());
-    copyXmlToBinary (*xml, destData);
-}
-
-void HarmonicDelayProcessor::setStateInformation (const void* data, int sizeInBytes)
-{
-    std::unique_ptr<juce::XmlElement> xmlState (getXmlFromBinary (data, sizeInBytes));
-    if (xmlState != nullptr)
-        apvts.replaceState (juce::ValueTree::fromXml (*xmlState));
-}
-
-//==============================================================================
-// This creates new instances of the plugin..
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
-{
-    return new HarmonicDelayProcessor();
 }
