@@ -15,7 +15,7 @@ include(JUCEDefaults)
 
 set(PROJECT_NAME "HarmonicDelay")
 
-set(PRODUCT_NAME "Harmonic Delay")
+set(PRODUCT_NAME "HarmonicDelay")
 
 # Change me! Used for the MacOS bundle name and Installers
 set(COMPANY_NAME "Harmonic Delay Company")
@@ -53,12 +53,12 @@ juce_add_plugin("${PROJECT_NAME}"
     # Change me!
     # A four-character plugin id
     # First character MUST be uppercase for AU formats
-    PLUGIN_MANUFACTURER_CODE Pamp
+    PLUGIN_MANUFACTURER_CODE HDLY
 
     # Change me!
     # A unique four-character plugin id
     # Note: this must have at least one upper-case character
-    PLUGIN_CODE P001
+    PLUGIN_CODE HDLY
     FORMATS "${FORMATS}"
 
     # The name of your final executable

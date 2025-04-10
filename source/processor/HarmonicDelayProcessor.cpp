@@ -407,9 +407,9 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     // Debug the parameters if needed
     if (buffer.getNumSamples() > 0)
     {
-        std::cout << "Processing with delay=" << smoothedValuesForBlock[0] << "s, "
-                  << "wet/dry=" << wetDry << ", feedback=" << feedback
-                  << std::endl;
+        // std::cout << "Processing with delay=" << smoothedValuesForBlock[0] << "s, "
+        //           << "wet/dry=" << wetDry << ", feedback=" << feedback
+        //           << std::endl;
     }
 
     // Simple, straightforward processing - DelayLine handles the pointers internally
