@@ -260,8 +260,12 @@ HarmonicDelayEditor::HarmonicDelayEditor(HarmonicDelayProcessor& p, juce::AudioP
     addAndMakeVisible(pitchOffsetControl.get());
 
     // Create the pitch step sequencer
-    pitchStepSequencer = std::make_unique<PitchStepSequencer>();
-    addAndMakeVisible(pitchStepSequencer.get());
+    pitchStepSequencerComponent = std::make_unique<PitchStepSequencerComponent>(apvts);
+    addAndMakeVisible(pitchStepSequencerComponent.get());
+    
+    // Create the internal clock component
+    internalClockComponent = std::make_unique<InternalClockComponent>(processorRef);
+    addAndMakeVisible(internalClockComponent.get());
 
     // Create and setup the feedback slider
     feedbackSlider = std::make_unique<juce::Slider>(juce::Slider::RotaryHorizontalVerticalDrag,
@@ -334,7 +338,7 @@ HarmonicDelayEditor::HarmonicDelayEditor(HarmonicDelayProcessor& p, juce::AudioP
     };
 
     // Set the editor size
-    setSize(600, 650);
+    setSize(600, 700);
 }
 
 HarmonicDelayEditor::~HarmonicDelayEditor()
@@ -383,8 +387,13 @@ void HarmonicDelayEditor::resized()
     timeRampLabel->setBounds(rampArea.removeFromTop(20));
     timeRampSlider->setBounds(rampArea.reduced(5));
 
-    // Sequencer section
-    pitchStepSequencer->setBounds(bounds);
+    // Sequencer section at the bottom
+    auto sequencerSection = bounds.removeFromTop(150);
+    pitchStepSequencerComponent->setBounds(sequencerSection);
+    
+    // Internal clock section
+    auto internalClockSection = bounds.removeFromTop(100);
+    internalClockComponent->setBounds(internalClockSection);
 
     // Place the inspect button at the bottom right
     inspectButton.setBounds(getWidth() - 120, getHeight() - 40, 100, 30);

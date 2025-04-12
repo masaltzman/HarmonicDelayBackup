@@ -4,7 +4,8 @@
 #include "BinaryData.h"
 #include "melatonin_inspector/melatonin_inspector.h"
 #include "PitchStepSelector.h"
-#include "PitchStepSequencer.h"
+#include "PitchStepSequencerComponent.h"
+#include "InternalClockComponent.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
 //==============================================================================
@@ -85,7 +86,8 @@ private:
     // Custom components
     std::unique_ptr<DelayTimeComponent> delayTimeControl;
     std::unique_ptr<PitchOffsetComponent> pitchOffsetControl;
-    std::unique_ptr<PitchStepSequencer> pitchStepSequencer;
+    std::unique_ptr<PitchStepSequencerComponent> pitchStepSequencerComponent;
+    std::unique_ptr<InternalClockComponent> internalClockComponent;
     
     // Standard controls
     std::unique_ptr<juce::Slider> feedbackSlider;

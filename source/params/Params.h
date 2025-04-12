@@ -16,6 +16,7 @@ namespace Params
     const juce::String feedbackID = "feedback";
     const juce::String wetDryMixID = "wetDryMix";
     const juce::String timeRampID = "timeRamp";
+    const juce::String stepDurationID = "stepDuration";
 
     // Step duration enum and array
     enum class StepDuration

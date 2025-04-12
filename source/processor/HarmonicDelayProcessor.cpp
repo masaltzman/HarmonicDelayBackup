@@ -3,6 +3,9 @@
 #include "../ui/HarmonicDelayEditor.h"
 #include "../utils/BeatDivisionCalculator.h"
 #include "DelayBuffer.h"
+#include "PitchStepSequencer.h"
+#include "../utils/OSLog.h"
+
 namespace
 {
 
@@ -84,13 +87,21 @@ juce::AudioProcessorValueTreeState::ParameterLayout HarmonicDelayProcessor::crea
         defaultTimeRamp,
         juce::AudioParameterFloatAttributes().withLabel ("s"));
 
+    // Step Duration
+    auto stepDuration = std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID (Params::stepDurationID, parameterVersionHint),
+        "Step Duration",
+        Params::stepDurationNames,
+        static_cast<int> (Params::StepDuration::QuarterNote));
+
     layout.add (std::move (baseTime),
         std::move (pitchOffset),
         std::move (scaleType),
         std::move (timeMode),
         std::move (feedback),
         std::move (wetDryMix),
-        std::move (timeRamp));
+        std::move (timeRamp),
+        std::move (stepDuration));
 
     return layout;
 }
@@ -103,6 +114,10 @@ HarmonicDelayProcessor::HarmonicDelayProcessor()
 {
     // Initialize with nullptr buffer
     delayBufferSource.set (nullptr);
+    
+    // Initialize step sequencer
+    pendingSteps.fill(0.0f);
+    pitchStepSequencer_.initializeSteps();
 }
 
 HarmonicDelayProcessor::~HarmonicDelayProcessor()
@@ -357,7 +372,7 @@ void HarmonicDelayProcessor::updateSmoothedValues (juce::AudioPlayHead* playHead
         double currentSampleRateValue = currentSampleRate.load();
         smoothedDelayTime.reset (currentSampleRateValue, currentRampTime);
         lastRampTime = currentRampTime;
-        std::cout << "Smoother reset with ramp time: " << currentRampTime << std::endl;
+        OSLog("Smoother reset with ramp time: " + std::to_string(currentRampTime));
     }
 
     // Update the smoothed value target - this will cause the value to ramp
@@ -397,31 +412,49 @@ juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
     return new HarmonicDelayProcessor();
 }
 
+void HarmonicDelayProcessor::setStepValueFromUI(int index, float value)
+{
+    OSLog("Setting step value from UI: " + std::to_string(index) + " = " + std::to_string(value));
+    if (index >= 0 && index < static_cast<int>(pendingSteps.size()))
+    {
+        pendingSteps[static_cast<size_t>(index)] = value;
+        stepsNeedUpdate.store(true);
+    }
+}
+
 void HarmonicDelayProcessor::updatePitchStepSequencer (juce::AudioPlayHead* jucePlayHead)
 {
-    // auto* stepsPerQuarterParam = apvts.getRawParameterValue (Params::stepsPerQuarterID);
-    // if (jucePlayHead != nullptr)
-    // {
-    //     auto positionInfoOpt = BeatDivisionCalculator::getPositionInfo (jucePlayHead);
-    //     if (positionInfoOpt.hasValue())
-    //     {
-    //         auto posInfo = *positionInfoOpt;
-    //         if (posInfo.getPpqPosition().hasValue())
-    //         {
-    //             double ppqPosition = *posInfo.getPpqPosition();
-    //             double ppqPerStep = 1.0 / stepsPerQuarter; // e.g., 4 = 16th notes
-    //     }
-    // } else {
-    //     return;
-    // }
-    // auto* pitchOffsetParam = apvts.getRawParameterValue (Params::pitchOffsetID);
-    // if (pitchOffsetParam == nullptr)
-    //     return;
+    // Check if steps need updating
+    if (stepsNeedUpdate.exchange(false))
+    {
+        pitchStepSequencer_.setSteps(pendingSteps);
+    }
 
-    // int pitchOffset = static_cast<int> (pitchOffsetParam->load());
-    // double ppqPosition = posInfo.ppqPosition;
-    // double ppqPerStep = 1.0 / stepsPerQuarter; // e.g., 4 = 16th notes
-    // int currentStep = static_cast<int> (ppqPosition / ppqPerStep);
+    auto* stepsPerQuarterParam = apvts.getRawParameterValue (Params::stepDurationID);
+    if (stepsPerQuarterParam != nullptr)
+    {
+        float stepsPerQuarter = stepsPerQuarterParam->load();
+        pitchStepSequencer_.setStepsPerQuarter (stepsPerQuarter);
+        
+        // If playhead is null but transport is running, use internal clock
+        if (jucePlayHead == nullptr && isInternalClockRunning_)
+        {
+            // If we were previously using host clock, reset internal clock
+            if (!wasUsingInternalClock_)
+            {
+                pitchStepSequencer_.resetInternalClock();
+                wasUsingInternalClock_ = true;
+            }
+        }
+        else if (jucePlayHead != nullptr)
+        {
+            // We have a valid playhead, so we're not using internal clock
+            wasUsingInternalClock_ = false;
+        }
+        
+        // Process will use either host clock or internal clock based on jucePlayHead
+        pitchStepSequencer_.process(apvts, jucePlayHead);
+    }
 }
 
 void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
@@ -469,9 +502,8 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     // Debug the parameters if needed
     if (buffer.getNumSamples() > 0)
     {
-        // std::cout << "Processing with delay=" << smoothedValuesForBlock[0] << "s, "
-        //           << "wet/dry=" << wetDry << ", feedback=" << feedback
-        //           << std::endl;
+        // OSLog("Processing with delay=" + std::to_string(smoothedValuesForBlock[0]) + "s, "
+        //       + "wet/dry=" + std::to_string(wetDry) + ", feedback=" + std::to_string(feedback));
     }
 
     // Simple, straightforward processing - DelayLine handles the pointers internally

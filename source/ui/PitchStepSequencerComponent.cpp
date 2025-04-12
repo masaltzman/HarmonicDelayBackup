@@ -1,5 +1,6 @@
-#include "PitchStepSequencer.h"
+#include "PitchStepSequencerComponent.h"
 #include "../params/Params.h"
+#include "../processor/HarmonicDelayProcessor.h"
 
 //==============================================================================
 SequencerLED::SequencerLED()
@@ -26,7 +27,8 @@ void SequencerLED::setState(bool newState)
 }
 
 //==============================================================================
-PitchStepSequencer::PitchStepSequencer()
+PitchStepSequencerComponent::PitchStepSequencerComponent(juce::AudioProcessorValueTreeState& apvts)
+    : apvtsRef(apvts)
 {
     // Create sequencer label
     sequencerLabel = std::make_unique<juce::Label>("Sequencer Label", "Delay Time Sequencer");
@@ -54,17 +56,24 @@ PitchStepSequencer::PitchStepSequencer()
     }
 
     // Create pitch offset combo boxes
-    for (auto& box : pitchStepBoxes)
+    for (int i = 0; i < 16; ++i)
     {
+        // Create pitch choices
         juce::StringArray pitchChoices;
-        for (int i = -12; i <= 12; ++i)
+        for (int j = -12; j <= 12; ++j)
         {
-            pitchChoices.add(juce::String(i));
+            pitchChoices.add(juce::String(j));
         }
-        box = std::make_unique<PitchStepSelector>(pitchChoices, [](int choice) {
-            // TODO: Handle pitch selection change
-        });
-        addAndMakeVisible(box.get());
+        
+        // Capture the i value for the lambda
+        const int stepIndex = i;
+        
+        pitchStepBoxes[i] = std::make_unique<PitchStepSelector>(pitchChoices, 
+            [this, stepIndex](int choice) {
+                // Convert the choice (index) to actual pitch value
+                updateStepValue(stepIndex, static_cast<float>(choice - 12));
+            });
+        addAndMakeVisible(pitchStepBoxes[i].get());
     }
 
     // Create step duration combo box
@@ -76,9 +85,26 @@ PitchStepSequencer::PitchStepSequencer()
     }
     stepDurationBox->setSelectedId(static_cast<int>(Params::StepDuration::QuarterNote) + 1); // Select quarter note by default
     addAndMakeVisible(stepDurationBox.get());
+
+    // Create the attachment
+    stepDurationAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
+        apvts, Params::stepDurationID, *stepDurationBox);
 }
 
-void PitchStepSequencer::resized()
+void PitchStepSequencerComponent::updateStepValue(int index, float value)
+{
+    // We need the parent processor, but PitchStepSequencerComponent is just a Component,
+    // not an AudioProcessorEditor. We need to find our parent and get access to the processor.
+    if (auto* editor = findParentComponentOfClass<juce::AudioProcessorEditor>())
+    {
+        if (auto* processor = dynamic_cast<HarmonicDelayProcessor*>(editor->getAudioProcessor()))
+        {
+            processor->setStepValueFromUI(index, value);
+        }
+    }
+}
+
+void PitchStepSequencerComponent::resized()
 {
     auto bounds = getLocalBounds().reduced(0, 20); // Add vertical padding
     

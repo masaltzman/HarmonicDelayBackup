@@ -2,6 +2,7 @@
 
 #include "PitchStepSelector.h"
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <juce_audio_processors/juce_audio_processors.h>
 
 //==============================================================================
 // Custom component for the sequencer LED
@@ -23,15 +24,20 @@ private:
 };
 
 //==============================================================================
-class PitchStepSequencer : public juce::Component
+class PitchStepSequencerComponent : public juce::Component
 {
 public:
-    PitchStepSequencer();
-    ~PitchStepSequencer() override = default;
+    PitchStepSequencerComponent(juce::AudioProcessorValueTreeState& apvts);
 
     void resized() override;
+    
+    // Method to update step value in processor
+    void updateStepValue(int index, float value);
 
 private:
+    // Reference to the processor's APVTS
+    juce::AudioProcessorValueTreeState& apvtsRef;
+    
     // Labels
     std::unique_ptr<juce::Label> sequencerLabel;
     std::unique_ptr<juce::Label> stepLengthLabel;
@@ -41,6 +47,7 @@ private:
     std::array<std::unique_ptr<SequencerLED>, 16> sequencerLEDs;
     std::array<std::unique_ptr<PitchStepSelector>, 16> pitchStepBoxes;
     std::unique_ptr<juce::ComboBox> stepDurationBox;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> stepDurationAttachment;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PitchStepSequencer)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PitchStepSequencerComponent)
 }; 

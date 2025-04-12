@@ -1,7 +1,10 @@
 #pragma once
 
+#include "PitchStepSequencer.h"
+
 #include <atomic>
 #include <vector>
+#include <array>
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
@@ -54,6 +57,23 @@ public:
     float calculateDelayTimeSeconds(juce::AudioPlayHead* playHead) const;
     float calculatePitchModifiedDelay(float baseTimeSeconds) const;
     float getSmoothedDelayTime() const;
+    
+    // Method for UI to update sequencer steps
+    void setStepValueFromUI(int index, float value);
+    
+    // Method to set internal BPM for when playhead is unavailable
+    void setInternalSequencerBpm(double bpm) { pitchStepSequencer_.setInternalBpm(bpm); }
+    double getInternalSequencerBpm() const { return pitchStepSequencer_.getInternalBpm(); }
+    
+    // Methods to control the internal sequencer clock
+    void startInternalClock() 
+    { 
+        pitchStepSequencer_.resetInternalClock(); 
+        isInternalClockRunning_ = true; 
+    }
+    
+    void stopInternalClock() { isInternalClockRunning_ = false; }
+    bool isInternalClockRunning() const { return isInternalClockRunning_; }
 
 private:
     // Helper methods
@@ -73,5 +93,15 @@ private:
     std::vector<float> smoothedValuesForBlock;
     float lastRampTime { -1.0f }; // To track changes in ramp time parameter
     std::atomic<float> currentSmoothedDelayTime { 0.0f };
+    
+    // Pitch step sequencing
+    PitchStepSequencer pitchStepSequencer_;
+    std::array<float, 16> pendingSteps{};
+    std::atomic<bool> stepsNeedUpdate { false };
+    
+    // Internal clock tracking
+    bool wasUsingInternalClock_ { false };
+    std::atomic<bool> isInternalClockRunning_ { false };
+    
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HarmonicDelayProcessor)
 };
