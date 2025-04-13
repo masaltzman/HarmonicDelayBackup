@@ -3,111 +3,6 @@
 #include "../params/Params.h"
 
 //==============================================================================
-DelayTimeComponent::DelayTimeComponent(juce::AudioProcessorValueTreeState& apvts, const juce::String& paramID)
-    : apvtsRef(apvts)
-    , baseTimeParamID(paramID)
-{
-    // Create and setup the slider
-    slider = std::make_unique<juce::Slider>(juce::Slider::RotaryHorizontalVerticalDrag, 
-                                          juce::Slider::TextBoxBelow);
-    slider->setTextBoxStyle(juce::Slider::TextBoxBelow, false, 80, 20);
-    addAndMakeVisible(slider.get());
-
-    // Create and setup the labels
-    baseTimeLabel = std::make_unique<juce::Label>("Base Time", "Base Time");
-    baseTimeLabel->setJustificationType(juce::Justification::centred);
-    addAndMakeVisible(baseTimeLabel.get());
-
-    harmonicTimeLabel = std::make_unique<juce::Label>("Harmonic Time", "Harmonic Time");
-    harmonicTimeLabel->setJustificationType(juce::Justification::centred);
-    addAndMakeVisible(harmonicTimeLabel.get());
-
-    // Create the attachment
-    attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
-        apvts, paramID, *slider);
-
-    // Start listening to both base time and pitch offset parameters
-    apvtsRef.addParameterListener(baseTimeParamID, this);
-    apvtsRef.addParameterListener(Params::pitchOffsetID, this);
-
-    // Initial update of the display
-    updateHarmonicTimeDisplay();
-}
-
-DelayTimeComponent::~DelayTimeComponent()
-{
-    apvtsRef.removeParameterListener(baseTimeParamID, this);
-    apvtsRef.removeParameterListener(Params::pitchOffsetID, this);
-}
-
-void DelayTimeComponent::parameterChanged(const juce::String& parameterID, float /*newValue*/)
-{
-    if (parameterID == baseTimeParamID || parameterID == Params::pitchOffsetID)
-    {
-        updateHarmonicTimeDisplay();
-    }
-}
-
-void DelayTimeComponent::updateHarmonicTimeDisplay()
-{
-    auto* baseTimeParam = apvtsRef.getRawParameterValue(baseTimeParamID);
-    auto* pitchOffsetParam = apvtsRef.getRawParameterValue(Params::pitchOffsetID);
-
-    if (baseTimeParam != nullptr && pitchOffsetParam != nullptr)
-    {
-        float baseTime = baseTimeParam->load();
-        float pitchOffset = pitchOffsetParam->load();
-
-        // Update base time display
-        baseTimeLabel->setText("Base: " + formatTime(baseTime), juce::dontSendNotification);
-
-        // Calculate and update harmonic time display
-        float harmonicTime = calculateHarmonicTime(baseTime, pitchOffset);
-        harmonicTimeLabel->setText("Harmonic: " + formatTime(harmonicTime), juce::dontSendNotification);
-    }
-}
-
-float DelayTimeComponent::calculateHarmonicTime(float baseTime, float pitchOffset) const
-{
-    // Using the formula: newTime = baseTime * 2^(-pitchOffset/12)
-    if (juce::approximatelyEqual(pitchOffset, 0.0f))
-        return baseTime;
-
-    float ratio = std::pow(2.0f, -pitchOffset / 12.0f);
-    float modifiedTime = baseTime * ratio;
-
-    // Clamp the delay time to min/max values
-    return juce::jlimit(Params::minDelaySeconds, Params::maxDelaySeconds, modifiedTime);
-}
-
-juce::String DelayTimeComponent::formatTime(float timeInSeconds) const
-{
-    // Format time based on its magnitude
-    if (timeInSeconds >= 1.0f)
-    {
-        return juce::String(timeInSeconds, 2) + " s";
-    }
-    else
-    {
-        return juce::String(timeInSeconds * 1000.0f, 1) + " ms";
-    }
-}
-
-void DelayTimeComponent::resized()
-{
-    auto bounds = getLocalBounds();
-    
-    // Layout the labels at the top
-    auto labelHeight = 20;
-    auto labelArea = bounds.removeFromTop(labelHeight * 2);
-    baseTimeLabel->setBounds(labelArea.removeFromTop(labelHeight));
-    harmonicTimeLabel->setBounds(labelArea);
-
-    // Layout the slider in the remaining space
-    slider->setBounds(bounds);
-}
-
-//==============================================================================
 PitchOffsetComponent::PitchOffsetComponent(juce::AudioProcessorValueTreeState& apvts)
     : apvtsRef(apvts)
 {
@@ -223,30 +118,6 @@ void PitchOffsetComponent::resized()
     slider->setBounds(bounds);
 }
 
-// //==============================================================================
-// SequencerLED::SequencerLED()
-// {
-//     setSize(static_cast<int>(ledSize), static_cast<int>(ledSize));
-// }
-
-// void SequencerLED::paint(juce::Graphics& g)
-// {
-//     auto bounds = getLocalBounds().toFloat();
-//     bounds = bounds.reduced(ledMargin);
-
-//     g.setColour(isOn ? juce::Colours::red : juce::Colours::red.darker(0.5f));
-//     g.fillEllipse(bounds);
-// }
-
-// void SequencerLED::setState(bool newState)
-// {
-//     if (isOn != newState)
-//     {
-//         isOn = newState;
-//         repaint();
-//     }
-// }
-
 //==============================================================================
 HarmonicDelayEditor::HarmonicDelayEditor(HarmonicDelayProcessor& p, juce::AudioProcessorValueTreeState& apvts)
     : AudioProcessorEditor(&p), processorRef(p), apvtsRef(apvts)
@@ -338,7 +209,7 @@ HarmonicDelayEditor::HarmonicDelayEditor(HarmonicDelayProcessor& p, juce::AudioP
     };
 
     // Set the editor size
-    setSize(600, 700);
+    setSize(700, 700);
 }
 
 HarmonicDelayEditor::~HarmonicDelayEditor()
@@ -391,8 +262,8 @@ void HarmonicDelayEditor::resized()
     auto sequencerSection = bounds.removeFromTop(150);
     pitchStepSequencerComponent->setBounds(sequencerSection);
     
-    // Internal clock section
-    auto internalClockSection = bounds.removeFromTop(100);
+    // Internal clock section (now smaller)
+    auto internalClockSection = bounds.removeFromTop(80);
     internalClockComponent->setBounds(internalClockSection);
 
     // Place the inspect button at the bottom right

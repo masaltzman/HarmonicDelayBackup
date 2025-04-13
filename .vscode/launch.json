@@ -1,12 +1,19 @@
 {
     "version": "0.2.0",
     "configurations": [
-      {
-        "name": "Attach to Process",
-        "type": "lldb",
-        "request": "attach",
-        "pid": "${command:pickProcess}"
-      }
+        {
+            "type": "lldb",
+            "request": "launch",
+            "name": "Launch",
+            "program": "${command:cmake.launchTargetPath}",
+            "args": [],
+            "cwd": "${workspaceFolder}"
+        },
+        {
+            "name": "Attach to Process",
+            "type": "lldb",
+            "request": "attach",
+            "pid": "${command:pickProcess}"
+        }
     ]
-  }
-  
+}

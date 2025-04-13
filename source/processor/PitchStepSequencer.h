@@ -1,9 +1,8 @@
 #pragma once
 
-
+#include "../params/Params.h"
 #include "../utils/BeatDivisionCalculator.h"
 #include "../utils/OSLog.h"
-#include "../params/Params.h"
 #include <juce_core/juce_core.h>
 #include <juce_dsp/juce_dsp.h>
 
@@ -21,108 +20,70 @@
  * resolution (e.g., 16th notes when stepsPerQuarter=4). It reads the pitch offset
  * parameter from the AudioProcessorValueTreeState but doesn't directly modify it.
  * 
- * When the plugin is not running in a host, or when the host's playhead is not available,
- * the sequencer uses its own internal clock to step through the sequence.
+ * Uses a unified PPQ-based timing system:
+ * - In hosted mode: Uses the host's PPQ position directly for accurate beat alignment
+ * - In standalone mode: Calculates PPQ position from sample time and internal BPM
  */
 class PitchStepSequencer
 {
 public:
-    PitchStepSequencer() 
-        : internalBpm_(120.0), 
-          lastProcessTimeMs_(0),
-          internalPpqPosition_(0.0)
+    PitchStepSequencer()
+        : internalBpm_ (120.0),
+          sampleRate_ (44100.0)
     {
-        
     }
-    
+
     // ~PitchStepSequencer();
 
-    void setStepsPerQuarter (int stepsPerQuarter) { stepsPerQuarter_ = stepsPerQuarter; }
-    
-    void setInternalBpm (double bpm) { internalBpm_ = juce::jlimit(20.0, 300.0, bpm); }
-    double getInternalBpm() const { return internalBpm_; }
+    void setStepsPerQuarter (float stepsPerQuarter) { stepsPerQuarter_ = stepsPerQuarter; }
 
-    void setSteps (const std::array<float, 16>& newSteps) { 
-        OSLog("Setting steps: " + std::to_string(newSteps[0]));
-        steps_ = newSteps; 
-        initializeSteps();
+    void setInternalBpm (double bpm) { internalBpm_ = juce::jlimit (20.0, 300.0, bpm); }
+    double getInternalBpm() const { return internalBpm_; }
+    
+    void setSampleRate(double sampleRate) { sampleRate_ = sampleRate; }
+
+    void setSteps (const std::array<float, 16>& newSteps)
+    {
+        OSLog ("Setting steps: " + std::to_string (newSteps[0]));
+        steps_ = newSteps;
     }
 
-    void process (juce::AudioProcessorValueTreeState& apvts, juce::AudioPlayHead* jucePlayHead)
+    int getCurrentStep() const { return lastStep_; }
+
+    void process (juce::AudioProcessorValueTreeState& apvts, juce::Optional<juce::AudioPlayHead::PositionInfo> positionInfo)
     {
-        if (jucePlayHead != nullptr)
+        if (!positionInfo.hasValue())
+            return;
+            
+        auto info = *positionInfo;
+        
+        // Get current PPQ position - either from host or calculate from time
+        double currentPpqPosition = 0.0;
+        
+        if (info.getPpqPosition().hasValue())
         {
-            processWithHostClock(apvts, jucePlayHead);
+            // Host provides PPQ position - use it directly
+            currentPpqPosition = *info.getPpqPosition();
+            // Use host's BPM if available
+            if (info.getBpm().hasValue())
+                currentBpm_ = *info.getBpm();
         }
         else
         {
-            processWithInternalClock(apvts);
-        }
-    }
-    
-    // Reset the internal clock to begin from the start of the sequence
-    void resetInternalClock() 
-    {
-        internalPpqPosition_ = 0.0;
-        lastProcessTimeMs_ = juce::Time::getMillisecondCounter();
-    }
-
-    // Initialize steps with default values
-    void initializeSteps()
-    {
-        steps_.fill(0.0f);
-    }
-
-private:
-    void processWithHostClock(juce::AudioProcessorValueTreeState& apvts, juce::AudioPlayHead* jucePlayHead)
-    {
-        auto positionInfoOpt = BeatDivisionCalculator::getPositionInfo(jucePlayHead);
-        if (positionInfoOpt.hasValue())
-        {
-            auto posInfo = *positionInfoOpt;
-            if (posInfo.getPpqPosition().hasValue())
-            {
-                double ppqPosition = *posInfo.getPpqPosition();
-                updateCurrentStep(apvts, ppqPosition);
-            }
-        }
-    }
-    
-    void processWithInternalClock(juce::AudioProcessorValueTreeState& apvts)
-    {
-        // Get current time
-        auto currentTimeMs = juce::Time::getMillisecondCounter();
-        
-        // Calculate time elapsed since last process call
-        auto elapsedMs = static_cast<double>(currentTimeMs - lastProcessTimeMs_);
-        lastProcessTimeMs_ = currentTimeMs;
-        
-        // Skip if this is the first call or after a long gap
-        if (elapsedMs <= 0 || elapsedMs > 1000)
-        {
-            return;
+            // Fallback: compute PPQ manually from timeInSamples
+            auto timeInSamplesOpt = info.getTimeInSamples();
+            auto bpmOpt = info.getBpm();
+            
+            double timeInSamples = timeInSamplesOpt.hasValue() ? *timeInSamplesOpt : 0;
+            currentBpm_ = bpmOpt.hasValue() ? *bpmOpt : internalBpm_;
+            
+            double ppqPerSecond = currentBpm_ / 60.0;
+            currentPpqPosition = (timeInSamples / sampleRate_) * ppqPerSecond;
         }
         
-        // Convert elapsed time to PPQ position increment
-        // At 120 BPM, 1 quarter note = 500ms, so 1ms = 0.002 ppq
-        double ppqIncrement = (elapsedMs / 1000.0) * (internalBpm_ / 60.0);
-        
-        // Update PPQ position and wrap around after 16 steps
-        internalPpqPosition_ += ppqIncrement;
-        double stepsInPpq = 16.0 / stepsPerQuarter_;
-        if (internalPpqPosition_ >= stepsInPpq)
-        {
-            internalPpqPosition_ = std::fmod(internalPpqPosition_, stepsInPpq);
-        }
-        
-        // Update the current step based on internal PPQ position
-        updateCurrentStep(apvts, internalPpqPosition_);
-    }
-    
-    void updateCurrentStep(juce::AudioProcessorValueTreeState& apvts, double ppqPosition)
-    {
+        // Calculate which step we're on
         double ppqPerStep = 1.0 / stepsPerQuarter_; // e.g., 4 = 16th notes
-        int currentStep = static_cast<int>(ppqPosition / ppqPerStep) % 16;
+        int currentStep = static_cast<int> (currentPpqPosition / ppqPerStep) % 16;
         
         // Only update if we've moved to a new step
         if (currentStep != lastStep_)
@@ -130,23 +91,27 @@ private:
             lastStep_ = currentStep;
             currentValue_ = steps_[currentStep];
             
-            // Update the pitch offset parameter
-            auto* pitchOffsetParam = apvts.getRawParameterValue(Params::pitchOffsetID);
-            if (pitchOffsetParam != nullptr)
-            {
-                *pitchOffsetParam = currentValue_;
-                // OSLog("Step " + std::to_string(currentStep) + " - Setting pitch offset: " + std::to_string(currentValue_));
-            }
+           
         }
     }
 
-    std::array<float, 16> steps_{};
+    // Initialize steps with default values
+    void initializeSteps()
+    {
+        steps_.fill (0.0f);
+    }
+
+private:
+    std::array<float, 16> steps_ {};
     int lastStep_ = -1;
     float currentValue_ = 0.0f;
-    int stepsPerQuarter_ = 4; // default to 16th notes
-    
-    // Internal clock properties
-    double internalBpm_;
-    juce::uint32 lastProcessTimeMs_;
-    double internalPpqPosition_;
+
+    // this is the value of the enum in Params.h, it will be converted to an
+    // index into Params::divisionsPerQuarter in HarmonicDelayProcessor.cpp to
+    // get the number of steps per quarter note.
+    float stepsPerQuarter_ = 2.0f; // "1 bar" is index 2 which is .25 steps per quarter note
+    // Timing properties
+    double internalBpm_;     // BPM to use when host doesn't provide one
+    double currentBpm_ = 120.0; // Current effective BPM (host or internal)
+    double sampleRate_;      // Current sample rate for PPQ calculations
 };

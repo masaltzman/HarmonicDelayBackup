@@ -64,16 +64,7 @@ public:
     // Method to set internal BPM for when playhead is unavailable
     void setInternalSequencerBpm(double bpm) { pitchStepSequencer_.setInternalBpm(bpm); }
     double getInternalSequencerBpm() const { return pitchStepSequencer_.getInternalBpm(); }
-    
-    // Methods to control the internal sequencer clock
-    void startInternalClock() 
-    { 
-        pitchStepSequencer_.resetInternalClock(); 
-        isInternalClockRunning_ = true; 
-    }
-    
-    void stopInternalClock() { isInternalClockRunning_ = false; }
-    bool isInternalClockRunning() const { return isInternalClockRunning_; }
+    int getSequencerCurrentStep() const { return pitchStepSequencer_.getCurrentStep(); }
 
 private:
     // Helper methods
@@ -98,10 +89,6 @@ private:
     PitchStepSequencer pitchStepSequencer_;
     std::array<float, 16> pendingSteps{};
     std::atomic<bool> stepsNeedUpdate { false };
-    
-    // Internal clock tracking
-    bool wasUsingInternalClock_ { false };
-    std::atomic<bool> isInternalClockRunning_ { false };
     
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HarmonicDelayProcessor)
 };

@@ -433,27 +433,21 @@ void HarmonicDelayProcessor::updatePitchStepSequencer (juce::AudioPlayHead* juce
     auto* stepsPerQuarterParam = apvts.getRawParameterValue (Params::stepDurationID);
     if (stepsPerQuarterParam != nullptr)
     {
-        float stepsPerQuarter = stepsPerQuarterParam->load();
+        int stepsPerQuarterIndex = static_cast<int>(stepsPerQuarterParam->load()); // this is an enum for the step duration name (e.g. "Quarter Note"), it is not the number of steps per quarter
+        float stepsPerQuarter = Params::divisionsPerQuarter[stepsPerQuarterIndex];
         pitchStepSequencer_.setStepsPerQuarter (stepsPerQuarter);
         
-        // If playhead is null but transport is running, use internal clock
-        if (jucePlayHead == nullptr && isInternalClockRunning_)
-        {
-            // If we were previously using host clock, reset internal clock
-            if (!wasUsingInternalClock_)
-            {
-                pitchStepSequencer_.resetInternalClock();
-                wasUsingInternalClock_ = true;
-            }
-        }
-        else if (jucePlayHead != nullptr)
-        {
-            // We have a valid playhead, so we're not using internal clock
-            wasUsingInternalClock_ = false;
-        }
+        // Ensure sample rate is up to date for PPQ calculations
+        pitchStepSequencer_.setSampleRate(currentSampleRate.load());
         
-        // Process will use either host clock or internal clock based on jucePlayHead
-        pitchStepSequencer_.process(apvts, jucePlayHead);
+        // Get position info from the playhead
+        juce::Optional<juce::AudioPlayHead::PositionInfo> positionInfo;
+        
+        if (jucePlayHead != nullptr)
+            positionInfo = jucePlayHead->getPosition();
+        
+        // Process with either host timing or calculated timing
+        pitchStepSequencer_.process(apvts, positionInfo);
     }
 }
 

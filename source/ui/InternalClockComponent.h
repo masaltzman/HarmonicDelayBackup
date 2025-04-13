@@ -4,7 +4,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 //==============================================================================
-// Component for controlling the internal clock when host clock isn't available
+// Component for controlling the internal BPM when host clock doesn't provide it
 class InternalClockComponent : public juce::Component
 {
 public:
@@ -27,30 +27,14 @@ public:
         };
         addAndMakeVisible(bpmSlider.get());
         
-        // Create the start/stop button
-        startStopButton = std::make_unique<juce::TextButton>(processorRef.isInternalClockRunning() ? "Stop" : "Start");
-        startStopButton->onClick = [this] {
-            if (processorRef.isInternalClockRunning())
-            {
-                processorRef.stopInternalClock();
-                startStopButton->setButtonText("Start");
-            }
-            else
-            {
-                processorRef.startInternalClock();
-                startStopButton->setButtonText("Stop");
-            }
-        };
-        addAndMakeVisible(startStopButton.get());
-        
         // Create the master label
-        clockLabel = std::make_unique<juce::Label>("Clock Label", "Internal Sequencer Clock");
+        clockLabel = std::make_unique<juce::Label>("Clock Label", "Fallback BPM (used when host doesn't provide tempo)");
         clockLabel->setJustificationType(juce::Justification::centred);
-        clockLabel->setFont(juce::Font(16.0f, juce::Font::bold));
+        clockLabel->setFont(juce::Font(14.0f, juce::Font::bold));
         addAndMakeVisible(clockLabel.get());
         
         // Set component size
-        setSize(300, 100);
+        setSize(300, 80);
     }
     
     void resized() override
@@ -67,12 +51,6 @@ public:
         auto bpmRow = bounds.removeFromTop(30);
         bpmLabel->setBounds(bpmRow.removeFromLeft(100));
         bpmSlider->setBounds(bpmRow);
-        
-        // Add spacing
-        bounds.removeFromTop(10);
-        
-        // Place the start/stop button
-        startStopButton->setBounds(bounds.withSizeKeepingCentre(100, 30));
     }
     
 private:
@@ -81,7 +59,6 @@ private:
     std::unique_ptr<juce::Label> clockLabel;
     std::unique_ptr<juce::Label> bpmLabel;
     std::unique_ptr<juce::Slider> bpmSlider;
-    std::unique_ptr<juce::TextButton> startStopButton;
     
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(InternalClockComponent)
 }; 
