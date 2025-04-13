@@ -17,6 +17,17 @@ class DelayBuffer;
 #include "ipps.h"
 #endif
 
+namespace
+{
+
+    // Default values
+    constexpr float defaultBaseTime = 0.2f; // 200ms
+    constexpr float defaultFeedback = 0.0f;
+    constexpr float defaultWetDry = 0.5f; // 50/50
+    constexpr float defaultTimeRamp = 0.25f; // 250ms
+
+}
+
 class HarmonicDelayProcessor : public juce::AudioProcessor
 {
 public:

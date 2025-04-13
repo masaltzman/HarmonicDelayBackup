@@ -1,41 +1,14 @@
 #pragma once
 
 #include "../processor/HarmonicDelayProcessor.h"
-#include "BinaryData.h"
+// #include "BinaryData.h"
 #include "melatonin_inspector/melatonin_inspector.h"
 #include "PitchStepSelector.h"
 #include "PitchStepSequencerComponent.h"
 #include "InternalClockComponent.h"
 #include "DelayTimeComponent.h"
+#include "PitchOffsetComponent.h"
 #include <juce_gui_basics/juce_gui_basics.h>
-
-//==============================================================================
-// Custom component for the pitch offset control that handles scale-aware stepping
-class PitchOffsetComponent : public juce::Component,
-                           public juce::AudioProcessorValueTreeState::Listener
-{
-public:
-    PitchOffsetComponent(juce::AudioProcessorValueTreeState& apvts);
-    ~PitchOffsetComponent() override;
-
-    void resized() override;
-
-    // AudioProcessorValueTreeState::Listener
-    void parameterChanged(const juce::String& parameterID, float newValue) override;
-
-private:
-    void updatePitchSteps();
-    bool isValidPitchStep(int pitchOffset, int scaleType) const;
-    std::vector<int> getValidPitchSteps(int scaleType) const;
-
-    juce::AudioProcessorValueTreeState& apvtsRef;
-
-    std::unique_ptr<juce::Slider> slider;
-    std::unique_ptr<juce::Label> label;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
-
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PitchOffsetComponent)
-};
 
 //==============================================================================
 class HarmonicDelayEditor : public juce::AudioProcessorEditor
