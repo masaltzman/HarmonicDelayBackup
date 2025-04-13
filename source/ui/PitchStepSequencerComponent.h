@@ -34,11 +34,11 @@ public:
     void resized() override;
     
     // Method to update step value in processor
-    void updateStepValue(int index, float value);
+    void updateStepValue(size_t index, float value);
 
 private:
     // Reference to the processor's APVTS
-    PluginContext& pluginContext;
+    PluginContext& pluginContext_;
     
     // Labels
     std::unique_ptr<juce::Label> sequencerLabel;

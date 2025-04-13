@@ -1,10 +1,5 @@
 #include "HarmonicDelayProcessor.h"
-#include "../params/Params.h"
 #include "../ui/HarmonicDelayEditor.h"
-#include "../utils/BeatDivisionCalculator.h"
-#include "DelayBuffer.h"
-#include "PitchStepSequencer.h"
-#include "../utils/OSLog.h"
 
 const juce::String HarmonicDelayProcessor::getName() const
 {

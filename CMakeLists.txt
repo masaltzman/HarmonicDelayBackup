@@ -134,7 +134,7 @@ target_link_libraries(SharedCode
 # Link the JUCE plugin targets our SharedCode target
 target_link_libraries("${PROJECT_NAME}" PRIVATE SharedCode)
 
-target_include_directories("${PROJECT_NAME}" PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Snapshots/include")
+target_include_directories("${PROJECT_NAME}" SYSTEM PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Snapshots/include")
 
 # IPP support, comment out to disable
 include(PamplejuceIPP)
@@ -142,7 +142,7 @@ include(PamplejuceIPP)
 # Everything related to the tests target
 include(Tests)
 
-target_include_directories(Tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Snapshots/include")
+target_include_directories(Tests PRIVATE SYSTEM "${CMAKE_CURRENT_SOURCE_DIR}/Snapshots/include")
 
 
 # A separate target for Benchmarks (keeps the Tests target fast)

@@ -1,0 +1,7 @@
+---
+description: 
+globs: 
+alwaysApply: true
+---
+when creating new member variables, always name them with a trailing _
+in function parameters don't shadow any class member variable names

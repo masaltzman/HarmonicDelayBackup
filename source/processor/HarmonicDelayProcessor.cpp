@@ -1,6 +1,5 @@
 #include "HarmonicDelayProcessor.h"
 #include "../params/Params.h"
-#include "../ui/HarmonicDelayEditor.h"
 #include "../utils/BeatDivisionCalculator.h"
 #include "DelayBuffer.h"
 #include "PitchStepSequencer.h"
@@ -186,7 +185,7 @@ float HarmonicDelayProcessor::calculatePitchModifiedDelay (float baseTimeSeconds
     if (pitchOffset == 0)
         return baseTimeSeconds;
 
-    float ratio = std::pow (2.0f, -pitchOffset / 12.0f);
+    float ratio = std::pow (2.0f, static_cast<float>(-pitchOffset) / 12.0f);
     float modifiedTime = baseTimeSeconds * ratio;
 
     // Clamp the delay time to min/max values
@@ -198,10 +197,10 @@ float HarmonicDelayProcessor::getSmoothedDelayTime() const
     return currentSmoothedDelayTime;
 }
 
-void HarmonicDelayProcessor::updateSmoothedValues (juce::AudioPlayHead* playHead)
+void HarmonicDelayProcessor::updateSmoothedValues (juce::AudioPlayHead* jucePlayHead)
 {
     // Calculate the target delay time
-    float baseTime = calculateDelayTimeSeconds (playHead);
+    float baseTime = calculateDelayTimeSeconds (jucePlayHead);
     float targetDelayTime = calculatePitchModifiedDelay (baseTime);
 
     // Get the current ramp time from parameters
@@ -256,7 +255,7 @@ void HarmonicDelayProcessor::updatePitchStepSequencer (juce::AudioPlayHead* juce
             positionInfo = jucePlayHead->getPosition();
         
         // Process with either host timing or calculated timing
-        pitchStepSequencer_.process(apvts, positionInfo);
+        pitchStepSequencer_.process(positionInfo);
     }
 }
 
@@ -293,7 +292,7 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     // Pre-calculate all smoothed values for this block
     auto numSamples = buffer.getNumSamples();
 
-    jassert (smoothedValuesForBlock.size() >= numSamples);
+    jassert (smoothedValuesForBlock.size() >= static_cast<size_t>(numSamples));
 
     for (size_t i = 0; i < static_cast<size_t> (numSamples); ++i)
     {

@@ -3,7 +3,7 @@
 #include "../processor/PluginContext.h"
 //==============================================================================
 PitchOffsetComponent::PitchOffsetComponent(PluginContext& pluginContext)
-    : pluginContext(pluginContext)
+    : pluginContext_    (pluginContext)
 {
     // Create and setup the slider
     slider = std::make_unique<juce::Slider>(juce::Slider::RotaryHorizontalVerticalDrag,
@@ -19,11 +19,11 @@ PitchOffsetComponent::PitchOffsetComponent(PluginContext& pluginContext)
 
     // Create the attachment
     attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
-        pluginContext.getAPVTS(), Params::pitchOffsetID, *slider);
+        pluginContext_.getAPVTS(), Params::pitchOffsetID, *slider);
 
     // Start listening to scale type parameter
-    pluginContext.getAPVTS().addParameterListener(Params::scaleTypeID, this);
-    pluginContext.getAPVTS().addParameterListener(Params::pitchOffsetID, this);
+    pluginContext_.getAPVTS().addParameterListener(Params::scaleTypeID, this);
+    pluginContext_.getAPVTS().addParameterListener(Params::pitchOffsetID, this);
 
     // Initial update of valid steps
     updatePitchSteps();
@@ -31,8 +31,8 @@ PitchOffsetComponent::PitchOffsetComponent(PluginContext& pluginContext)
 
 PitchOffsetComponent::~PitchOffsetComponent()
 {
-    pluginContext.getAPVTS().removeParameterListener(Params::scaleTypeID, this);
-    pluginContext.getAPVTS().removeParameterListener(Params::pitchOffsetID, this);
+    pluginContext_.getAPVTS().removeParameterListener(Params::scaleTypeID, this);
+    pluginContext_.getAPVTS().removeParameterListener(Params::pitchOffsetID, this);
 }
 
 void PitchOffsetComponent::parameterChanged(const juce::String& parameterID, float /*newValue*/)
@@ -45,7 +45,7 @@ void PitchOffsetComponent::parameterChanged(const juce::String& parameterID, flo
 
 void PitchOffsetComponent::updatePitchSteps()
 {
-    auto* scaleTypeParam = pluginContext.getAPVTS().getRawParameterValue(Params::scaleTypeID);
+    auto* scaleTypeParam = pluginContext_.getAPVTS().getRawParameterValue(Params::scaleTypeID);
     if (scaleTypeParam != nullptr)
     {
         int scaleType = static_cast<int>(scaleTypeParam->load());
@@ -57,16 +57,16 @@ void PitchOffsetComponent::updatePitchSteps()
         if (!isValidPitchStep(static_cast<int>(currentValue), scaleType))
         {
             // Find the nearest valid step
-            float nearestStep = validSteps[0];
+            float nearestStep = static_cast<float>(validSteps[0]);
             float minDistance = std::abs(currentValue - nearestStep);
 
             for (int step : validSteps)
             {
-                float distance = std::abs(currentValue - step);
+                float distance = std::abs(currentValue - static_cast<float>(step));
                 if (distance < minDistance)
                 {
                     minDistance = distance;
-                    nearestStep = step;
+                    nearestStep = static_cast<float>(step);
                 }
             }
 
@@ -78,11 +78,6 @@ void PitchOffsetComponent::updatePitchSteps()
 bool PitchOffsetComponent::isValidPitchStep(int pitchOffset, int scaleType) const
 {
     auto validSteps = getValidPitchSteps(scaleType);
-    DBG ("validSteps: " + juce::String (scaleType));
-    for (int step : validSteps)
-    {
-        DBG (step);
-    }
     return std::find(validSteps.begin(), validSteps.end(), pitchOffset) != validSteps.end();
 }
 

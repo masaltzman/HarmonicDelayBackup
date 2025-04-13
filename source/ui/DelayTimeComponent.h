@@ -25,8 +25,8 @@ private:
     float calculateHarmonicTime(float baseTime, float pitchOffset) const;
     juce::String formatTime(float timeInSeconds) const;
 
-    PluginContext& pluginContext;
-    const juce::String baseTimeParamID;
+    PluginContext& pluginContext_;
+    const juce::String baseTimeParamID_;
 
     std::unique_ptr<juce::Slider> slider;
     std::unique_ptr<juce::Label> baseTimeLabel;

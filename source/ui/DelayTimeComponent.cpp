@@ -3,8 +3,8 @@
 // Implementation
 
 DelayTimeComponent::DelayTimeComponent(PluginContext& pluginContext, const juce::String& paramID)
-    : pluginContext(pluginContext)
-    , baseTimeParamID(paramID)
+    : pluginContext_(pluginContext)
+    , baseTimeParamID_(paramID)
 {
     // Create and setup the slider
     slider = std::make_unique<juce::Slider>(juce::Slider::RotaryHorizontalVerticalDrag, 
@@ -26,7 +26,7 @@ DelayTimeComponent::DelayTimeComponent(PluginContext& pluginContext, const juce:
         pluginContext.getAPVTS(), paramID, *slider);
 
     // Start listening to both base time and pitch offset parameters
-    pluginContext.getAPVTS().addParameterListener(baseTimeParamID, this);
+    pluginContext.getAPVTS().addParameterListener(baseTimeParamID_, this);
     pluginContext.getAPVTS().addParameterListener(Params::pitchOffsetID, this);
 
     // Initial update of the display
@@ -35,13 +35,13 @@ DelayTimeComponent::DelayTimeComponent(PluginContext& pluginContext, const juce:
 
 DelayTimeComponent::~DelayTimeComponent()
 {
-    pluginContext.getAPVTS().removeParameterListener(baseTimeParamID, this);
-    pluginContext.getAPVTS().removeParameterListener(Params::pitchOffsetID, this);
+    pluginContext_.getAPVTS().removeParameterListener(baseTimeParamID_, this);
+    pluginContext_.getAPVTS().removeParameterListener(Params::pitchOffsetID, this);
 }
 
 void DelayTimeComponent::parameterChanged(const juce::String& parameterID, float /*newValue*/)
 {
-    if (parameterID == baseTimeParamID || parameterID == Params::pitchOffsetID)
+    if (parameterID == baseTimeParamID_ || parameterID == Params::pitchOffsetID)
     {
         updateHarmonicTimeDisplay();
     }
@@ -49,8 +49,8 @@ void DelayTimeComponent::parameterChanged(const juce::String& parameterID, float
 
 void DelayTimeComponent::updateHarmonicTimeDisplay()
 {
-    auto* baseTimeParam = pluginContext.getAPVTS().getRawParameterValue(baseTimeParamID);
-    auto* pitchOffsetParam = pluginContext.getAPVTS().getRawParameterValue(Params::pitchOffsetID);
+    auto* baseTimeParam = pluginContext_.getAPVTS().getRawParameterValue(baseTimeParamID_);
+    auto* pitchOffsetParam = pluginContext_.getAPVTS().getRawParameterValue(Params::pitchOffsetID);
 
     if (baseTimeParam != nullptr && pitchOffsetParam != nullptr)
     {

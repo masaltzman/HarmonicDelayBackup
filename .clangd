@@ -1,0 +1,6 @@
+CompileFlags:
+  Add: [
+    -isystem, JUCE,
+    -isystem, modules/melatonin,
+    -isystem, modules/melatonin_inspector
+  ]

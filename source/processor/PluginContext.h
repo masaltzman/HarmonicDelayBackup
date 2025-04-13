@@ -10,12 +10,12 @@ public:
     ~PluginContext() = default;
     
     // Accessor for APVTS
-    juce::AudioProcessorValueTreeState& getAPVTS() { return apvts; }
-    const juce::AudioProcessorValueTreeState& getAPVTS() const { return apvts; }
+    juce::AudioProcessorValueTreeState& getAPVTS() { return apvts_; }
+    const juce::AudioProcessorValueTreeState& getAPVTS() const { return apvts_; }
     
-    CurrentStepProvider getCurrentStepProvider() const { return currentStepProvider; }
+    CurrentStepProvider getCurrentStepProvider() const { return currentStepProvider_; }
     
 private:
-    juce::AudioProcessorValueTreeState& apvts;
-    CurrentStepProvider currentStepProvider;
+    juce::AudioProcessorValueTreeState& apvts_; 
+    CurrentStepProvider currentStepProvider_;
 }; 

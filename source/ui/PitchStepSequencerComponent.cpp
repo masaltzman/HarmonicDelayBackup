@@ -28,7 +28,7 @@ void SequencerLED::setState(bool newState)
 
 //==============================================================================
 PitchStepSequencerComponent::PitchStepSequencerComponent(PluginContext& pluginContext)
-    : pluginContext(pluginContext)
+    : pluginContext_(pluginContext)
 {
     // Create sequencer label
     sequencerLabel = std::make_unique<juce::Label>("Sequencer Label", "Delay Time Sequencer");
@@ -41,7 +41,7 @@ PitchStepSequencerComponent::PitchStepSequencerComponent(PluginContext& pluginCo
     addAndMakeVisible(stepLengthLabel.get());
 
     // Create step number labels
-    for (int i = 0; i < 16; ++i)
+    for (size_t i = 0; i < 16; ++i)
     {
         stepNumberLabels[i] = std::make_unique<juce::Label>("Step " + juce::String(i + 1), juce::String(i + 1));
         stepNumberLabels[i]->setJustificationType(juce::Justification::centred);
@@ -56,7 +56,7 @@ PitchStepSequencerComponent::PitchStepSequencerComponent(PluginContext& pluginCo
     }
 
     // Create pitch offset combo boxes
-    for (int i = 0; i < 16; ++i)
+    for (size_t i = 0; i < 16; ++i)
     {
         // Create pitch choices
         juce::StringArray pitchChoices;
@@ -66,7 +66,7 @@ PitchStepSequencerComponent::PitchStepSequencerComponent(PluginContext& pluginCo
         }
         
         // Capture the i value for the lambda
-        const int stepIndex = i;
+        const size_t stepIndex = i;
         
         pitchStepBoxes[i] = std::make_unique<PitchStepSelector>(pitchChoices, 
             [this, stepIndex](int choice) {
@@ -88,10 +88,10 @@ PitchStepSequencerComponent::PitchStepSequencerComponent(PluginContext& pluginCo
 
     // Create the attachment
     stepDurationAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
-        pluginContext.getAPVTS(), Params::stepDurationID, *stepDurationBox);
+        pluginContext_.getAPVTS(), Params::stepDurationID, *stepDurationBox);
 }
 
-void PitchStepSequencerComponent::updateStepValue(int index, float value)
+void PitchStepSequencerComponent::updateStepValue(size_t index, float value)
 {
     // We need the parent processor, but PitchStepSequencerComponent is just a Component,
     // not an AudioProcessorEditor. We need to find our parent and get access to the processor.
@@ -99,7 +99,7 @@ void PitchStepSequencerComponent::updateStepValue(int index, float value)
     {
         if (auto* processor = dynamic_cast<HarmonicDelayProcessor*>(editor->getAudioProcessor()))
         {
-            processor->setStepValueFromUI(index, value);
+            processor->setStepValueFromUI(static_cast<int>(index), value);
         }
     }
 }
@@ -121,22 +121,22 @@ void PitchStepSequencerComponent::resized()
     const int ledSpacing = 36;
     const int startX = 18;
     
-    for (int i = 0; i < 16; ++i)
+    for (size_t i = 0; i < 16; ++i)
     {
-        stepNumberLabels[i]->setBounds(startX + (i * ledSpacing), stepNumbersRow.getY(), 30, 20);
+        stepNumberLabels[i]->setBounds(startX + (static_cast<int>(i) * ledSpacing), stepNumbersRow.getY(), 30, 20);
     }
     
     // Row 4: LEDs
     auto ledsRow = bounds.removeFromTop(40);
-    for (int i = 0; i < 16; ++i)
+    for (size_t i = 0; i < 16; ++i)
     {
-        sequencerLEDs[i]->setBounds(startX + (i * ledSpacing), ledsRow.getY(), 20, 20);
+        sequencerLEDs[i]->setBounds(startX + (static_cast<int>(i) * ledSpacing), ledsRow.getY(), 20, 20);
     }
     
     // Row 5: Pitch offset combo boxes
     auto pitchBoxesRow = bounds.removeFromTop(40);
-    for (int i = 0; i < 16; ++i)
+    for (size_t i = 0; i < 16; ++i)
     {
-        pitchStepBoxes[i]->setBounds(startX + (i * ledSpacing) - 10, pitchBoxesRow.getY(), 40, 20);
+        pitchStepBoxes[i]->setBounds(startX + (static_cast<int>(i) * ledSpacing) - 10, pitchBoxesRow.getY(), 40, 20);
     }
 } 

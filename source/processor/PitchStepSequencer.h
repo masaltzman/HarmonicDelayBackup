@@ -1,7 +1,5 @@
 #pragma once
 
-#include "../params/Params.h"
-#include "../utils/BeatDivisionCalculator.h"
 #include "../utils/OSLog.h"
 #include <juce_core/juce_core.h>
 #include <juce_dsp/juce_dsp.h>
@@ -50,7 +48,7 @@ public:
 
     int getCurrentStep() const { return lastStep_; }
 
-    void process (juce::AudioProcessorValueTreeState& apvts, juce::Optional<juce::AudioPlayHead::PositionInfo> positionInfo)
+    void process (juce::Optional<juce::AudioPlayHead::PositionInfo> positionInfo)
     {
         if (!positionInfo.hasValue())
             return;
@@ -74,7 +72,7 @@ public:
             auto timeInSamplesOpt = info.getTimeInSamples();
             auto bpmOpt = info.getBpm();
             
-            double timeInSamples = timeInSamplesOpt.hasValue() ? *timeInSamplesOpt : 0;
+            double timeInSamples = timeInSamplesOpt.hasValue() ? static_cast<double>(*timeInSamplesOpt) : 0.0;
             currentBpm_ = bpmOpt.hasValue() ? *bpmOpt : internalBpm_;
             
             double ppqPerSecond = currentBpm_ / 60.0;
@@ -89,7 +87,7 @@ public:
         if (currentStep != lastStep_)
         {
             lastStep_ = currentStep;
-            currentValue_ = steps_[currentStep];
+            currentValue_ = steps_[static_cast<size_t>(currentStep)];
             
            
         }

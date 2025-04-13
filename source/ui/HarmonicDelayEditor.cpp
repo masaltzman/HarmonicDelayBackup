@@ -4,18 +4,18 @@
 
 //==============================================================================
 HarmonicDelayEditor::HarmonicDelayEditor(HarmonicDelayProcessor& p, PluginContext& pluginContext)
-    : AudioProcessorEditor(&p), processorRef(p), pluginContext(pluginContext)
+    : AudioProcessorEditor(&p), processorRef(p), pluginContext_(pluginContext)
 {
     // Create the delay time component
-    delayTimeControl = std::make_unique<DelayTimeComponent>(pluginContext, Params::baseTimeID);
+    delayTimeControl = std::make_unique<DelayTimeComponent>(pluginContext_, Params::baseTimeID);
     addAndMakeVisible(delayTimeControl.get());
 
     // Create the pitch offset component
-    pitchOffsetControl = std::make_unique<PitchOffsetComponent>(pluginContext);
+    pitchOffsetControl = std::make_unique<PitchOffsetComponent>(pluginContext_);
     addAndMakeVisible(pitchOffsetControl.get());
 
     // Create the pitch step sequencer
-    pitchStepSequencerComponent = std::make_unique<PitchStepSequencerComponent>(pluginContext);
+    pitchStepSequencerComponent = std::make_unique<PitchStepSequencerComponent>(pluginContext_);
     addAndMakeVisible(pitchStepSequencerComponent.get());
     
     // Create the internal clock component
@@ -71,26 +71,26 @@ HarmonicDelayEditor::HarmonicDelayEditor(HarmonicDelayProcessor& p, PluginContex
 
     // Create parameter attachments
     feedbackAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
-        pluginContext.getAPVTS(), Params::feedbackID, *feedbackSlider);
+        pluginContext_.getAPVTS(), Params::feedbackID, *feedbackSlider);
     mixAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
-        pluginContext.getAPVTS(), Params::wetDryMixID, *mixSlider);
+        pluginContext_.getAPVTS(), Params::wetDryMixID, *mixSlider);
     timeRampAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
-        pluginContext.getAPVTS(), Params::timeRampID, *timeRampSlider);
+        pluginContext_.getAPVTS(), Params::timeRampID, *timeRampSlider);
     scaleTypeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
-        pluginContext.getAPVTS(), Params::scaleTypeID, *scaleTypeBox);
+        pluginContext_.getAPVTS(), Params::scaleTypeID, *scaleTypeBox);
     timeModeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
-        pluginContext.getAPVTS(), Params::timeModeID, *timeModeButton);
+        pluginContext_.getAPVTS(), Params::timeModeID, *timeModeButton);
 
     // Setup the inspector button
     addAndMakeVisible(inspectButton);
-    inspectButton.onClick = [&] {
-        if (!inspector)
-        {
-            inspector = std::make_unique<melatonin::Inspector>(*this);
-            inspector->onClose = [this]() { inspector.reset(); };
-        }
-        inspector->setVisible(true);
-    };
+    // inspectButton.onClick = [&] {
+    //     if (!inspector)
+    //     {
+    //         inspector = std::make_unique<melatonin::Inspector>(*this);
+    //         inspector->onClose = [this]() { inspector.reset(); };
+    //     }
+    //     inspector->setVisible(true);
+    // };
 
     // Set the editor size
     setSize(700, 700);
@@ -151,5 +151,5 @@ void HarmonicDelayEditor::resized()
     internalClockComponent->setBounds(internalClockSection);
 
     // Place the inspect button at the bottom right
-    inspectButton.setBounds(getWidth() - 120, getHeight() - 40, 100, 30);
+    // inspectButton.setBounds(getWidth() - 120, getHeight() - 40, 100, 30);
 }

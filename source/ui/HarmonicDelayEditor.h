@@ -3,8 +3,7 @@
 #include "../processor/HarmonicDelayProcessor.h"
 #include "../processor/PluginContext.h"
 // #include "BinaryData.h"
-#include "melatonin_inspector/melatonin_inspector.h"
-#include "PitchStepSelector.h"
+// #include "melatonin_inspector/melatonin_inspector.h"
 #include "PitchStepSequencerComponent.h"
 #include "InternalClockComponent.h"
 #include "DelayTimeComponent.h"
@@ -26,7 +25,7 @@ private:
     // This reference is provided as a quick way for your editor to
     // access the processor object that created it.
     HarmonicDelayProcessor& processorRef;
-    PluginContext& pluginContext;
+    PluginContext& pluginContext_;
     // Custom components
     std::unique_ptr<DelayTimeComponent> delayTimeControl;
     std::unique_ptr<PitchOffsetComponent> pitchOffsetControl;
@@ -54,7 +53,7 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> timeModeAttachment;
 
     // Debug inspector
-    std::unique_ptr<melatonin::Inspector> inspector;
+    // std::unique_ptr<melatonin::Inspector> inspector;
     juce::TextButton inspectButton { "Inspect the UI" };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HarmonicDelayEditor)
