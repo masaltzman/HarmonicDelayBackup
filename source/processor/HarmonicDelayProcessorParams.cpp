@@ -79,6 +79,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout HarmonicDelayProcessor::crea
         Params::stepDurationNames,
         static_cast<int> (Params::StepDuration::QuarterNote));
 
+    // Sequencer Active
+    auto sequencerActive = std::make_unique<juce::AudioParameterBool> (
+        juce::ParameterID (Params::sequencerActiveID, parameterVersionHint),
+        "Sequencer Active",
+        true); // Default to active
+
     layout.add (std::move (baseTime),
         std::move (pitchOffset),
         std::move (scaleType),
@@ -86,7 +92,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout HarmonicDelayProcessor::crea
         std::move (feedback),
         std::move (wetDryMix),
         std::move (timeRamp),
-        std::move (stepDuration));
+        std::move (stepDuration),
+        std::move (sequencerActive));
 
     return layout;
 }

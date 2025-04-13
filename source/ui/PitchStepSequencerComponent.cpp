@@ -35,6 +35,14 @@ PitchStepSequencerComponent::PitchStepSequencerComponent(PluginContext& pluginCo
     sequencerLabel->setJustificationType(juce::Justification::centred);
     addAndMakeVisible(sequencerLabel.get());
 
+    // Create sequencer active toggle
+    sequencerActiveToggle_ = std::make_unique<juce::ToggleButton>("Active");
+    addAndMakeVisible(sequencerActiveToggle_.get());
+
+    // Create attachment for the toggle
+    sequencerActiveAttachment_ = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+        pluginContext_.getAPVTS(), Params::sequencerActiveID, *sequencerActiveToggle_);
+
     // Create step length label
     stepLengthLabel = std::make_unique<juce::Label>("Step Length Label", "Step Length");
     stepLengthLabel->setJustificationType(juce::Justification::centredRight);
@@ -89,6 +97,41 @@ PitchStepSequencerComponent::PitchStepSequencerComponent(PluginContext& pluginCo
     // Create the attachment
     stepDurationAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
         pluginContext_.getAPVTS(), Params::stepDurationID, *stepDurationBox);
+    
+    // Start the timer to update the LED display at approximately 15 fps
+    startTimerHz(15);
+}
+
+PitchStepSequencerComponent::~PitchStepSequencerComponent()
+{
+    // Stop the timer
+    stopTimer();
+}
+
+void PitchStepSequencerComponent::timerCallback()
+{
+    // Get the current step from the provider
+    auto currentStepProvider = pluginContext_.getCurrentStepProvider();
+    int step = currentStepProvider();
+    
+    // Only update the LEDs if the step has changed
+    if (step != currentStep_)
+    {
+        // Turn off the previous active LED if valid
+        if (currentStep_ >= 0 && currentStep_ < static_cast<int>(sequencerLEDs.size()))
+        {
+            sequencerLEDs[currentStep_]->setState(false);
+        }
+        
+        // Update the current step
+        currentStep_ = step;
+        
+        // Turn on the current active LED if valid
+        if (currentStep_ >= 0 && currentStep_ < static_cast<int>(sequencerLEDs.size()))
+        {
+            sequencerLEDs[currentStep_]->setState(true);
+        }
+    }
 }
 
 void PitchStepSequencerComponent::updateStepValue(size_t index, float value)
@@ -108,8 +151,11 @@ void PitchStepSequencerComponent::resized()
 {
     auto bounds = getLocalBounds().reduced(0, 20); // Add vertical padding
     
-    // Row 1: Sequencer label
-    sequencerLabel->setBounds(bounds.removeFromTop(30));
+    // Row 1: Sequencer label and toggle
+    auto labelRow = bounds.removeFromTop(30);
+    int toggleWidth = 80;
+    sequencerLabel->setBounds(labelRow.withTrimmedRight(toggleWidth));
+    sequencerActiveToggle_->setBounds(labelRow.removeFromRight(toggleWidth));
     
     // Row 2: Step length control
     auto stepLengthRow = bounds.removeFromTop(40);

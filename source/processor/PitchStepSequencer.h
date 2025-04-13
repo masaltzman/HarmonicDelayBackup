@@ -48,6 +48,14 @@ public:
 
     int getCurrentStep() const { return lastStep_; }
 
+    // Get the value at a specified step index
+    float getStepValue(int stepIndex) const
+    {
+        if (stepIndex >= 0 && stepIndex < static_cast<int>(steps_.size()))
+            return steps_[static_cast<size_t>(stepIndex)];
+        return 0.0f;
+    }
+
     void process (juce::Optional<juce::AudioPlayHead::PositionInfo> positionInfo)
     {
         if (!positionInfo.hasValue())

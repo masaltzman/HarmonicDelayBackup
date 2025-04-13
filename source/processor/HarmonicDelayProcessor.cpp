@@ -171,25 +171,34 @@ float HarmonicDelayProcessor::calculateDelayTimeSeconds (juce::AudioPlayHead* ju
     }
 }
 
-float HarmonicDelayProcessor::calculatePitchModifiedDelay (float baseTimeSeconds) const
+float HarmonicDelayProcessor::calculatePitchModifiedDelay(float baseTimeSeconds) const
 {
-    auto* pitchOffsetParam = apvts.getRawParameterValue (Params::pitchOffsetID);
-
-    if (pitchOffsetParam == nullptr)
-        return baseTimeSeconds;
-
-    int pitchOffset = static_cast<int> (pitchOffsetParam->load());
-
-    // Calculate pitch-modified delay time
-    // Using the formula: newTime = baseTime * 2^(-pitchOffset/12)
-    if (pitchOffset == 0)
-        return baseTimeSeconds;
-
-    float ratio = std::pow (2.0f, static_cast<float>(-pitchOffset) / 12.0f);
+    // Get the pitch offset from the parameter
+    auto* pitchOffsetParam = apvts.getRawParameterValue(Params::pitchOffsetID);
+    float pitchOffsetValue = pitchOffsetParam != nullptr ? pitchOffsetParam->load() : 0.0f;
+    
+    // Check if sequencer is active
+    bool sequencerActive = apvts.getParameter(Params::sequencerActiveID)->getValue() > 0.5f;
+    
+    // If sequencer is active, add the step value to the base pitch offset
+    if (sequencerActive)
+    {
+        int currentStep = pitchStepSequencer_.getCurrentStep();
+        if (currentStep >= 0 && currentStep < 16)
+        {
+            // Add the sequencer step value to the parameter value
+            pitchOffsetValue += pitchStepSequencer_.getStepValue(currentStep);
+        }
+    }
+    
+    // Calculate pitch-shifted time based on semitone conversion formula
+    // For each semitone up, the time is multiplied by 2^(-1/12)
+    // For each semitone down, the time is multiplied by 2^(1/12)
+    float ratio = std::pow(2.0f, -pitchOffsetValue / 12.0f);
     float modifiedTime = baseTimeSeconds * ratio;
-
-    // Clamp the delay time to min/max values
-    return juce::jlimit (Params::minDelaySeconds, Params::maxDelaySeconds, modifiedTime);
+    
+    // Clamp to min/max range
+    return juce::jlimit(Params::minDelaySeconds, Params::maxDelaySeconds, modifiedTime);
 }
 
 float HarmonicDelayProcessor::getSmoothedDelayTime() const
@@ -277,9 +286,10 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
         return; // Early return if buffer not initialized
 
     auto jucePlayHead = getPlayHead();
+
+    updatePitchStepSequencer (jucePlayHead);
     // Update smoothed values for this block
     updateSmoothedValues (jucePlayHead);
-    updatePitchStepSequencer (jucePlayHead);
 
     // Get feedback parameter
     auto* feedbackParam = apvts.getRawParameterValue (Params::feedbackID);

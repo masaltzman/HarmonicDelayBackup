@@ -26,10 +26,12 @@ private:
 };
 
 //==============================================================================
-class PitchStepSequencerComponent : public juce::Component
+class PitchStepSequencerComponent : public juce::Component,
+                                    private juce::Timer
 {
 public:
     PitchStepSequencerComponent(PluginContext& pluginContext);
+    ~PitchStepSequencerComponent() override;
 
     void resized() override;
     
@@ -37,6 +39,12 @@ public:
     void updateStepValue(size_t index, float value);
 
 private:
+    // Timer callback to update the LEDs
+    void timerCallback() override;
+    
+    // Keep track of the currently active step
+    int currentStep_ = -1;
+    
     // Reference to the processor's APVTS
     PluginContext& pluginContext_;
     
@@ -50,6 +58,10 @@ private:
     std::array<std::unique_ptr<PitchStepSelector>, 16> pitchStepBoxes;
     std::unique_ptr<juce::ComboBox> stepDurationBox;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> stepDurationAttachment;
+    
+    // Sequencer active toggle
+    std::unique_ptr<juce::ToggleButton> sequencerActiveToggle_;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> sequencerActiveAttachment_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PitchStepSequencerComponent)
 }; 
