@@ -79,11 +79,12 @@ add_library(SharedCode INTERFACE)
 include(SharedCodeDefaults)
 
 # Just ensure you employ CONFIGURE_DEPENDS so the build system picks up changes
-file(GLOB_RECURSE SourceFiles CONFIGURE_DEPENDS 
-"${CMAKE_CURRENT_SOURCE_DIR}/source/*/*.cpp" 
-"${CMAKE_CURRENT_SOURCE_DIR}/source/*/*.h" 
-"${CMAKE_CURRENT_SOURCE_DIR}/source/*/*.mm"
+file(GLOB_RECURSE SourceFiles CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/source/**/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/source/**/*.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/source/**/*.mm"
 )
+
 target_sources(SharedCode INTERFACE ${SourceFiles})
 
 # Adds a BinaryData target for embedding assets into the binary

@@ -1,16 +1,18 @@
 #pragma once
 
+
+#include "../params/Params.h"
+#include "../processor/PluginContext.h"
+
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_audio_processors/juce_audio_processors.h>
-#include "../params/Params.h"
-
 //==============================================================================
 // Custom component for the delay time control that shows both base and harmonic times
 class DelayTimeComponent : public juce::Component,
                          public juce::AudioProcessorValueTreeState::Listener
 {
 public:
-    DelayTimeComponent(juce::AudioProcessorValueTreeState& apvts, const juce::String& paramID);
+    DelayTimeComponent(PluginContext& pluginContext, const juce::String& paramID);
     ~DelayTimeComponent() override;
 
     void resized() override;
@@ -23,7 +25,7 @@ private:
     float calculateHarmonicTime(float baseTime, float pitchOffset) const;
     juce::String formatTime(float timeInSeconds) const;
 
-    juce::AudioProcessorValueTreeState& apvtsRef;
+    PluginContext& pluginContext;
     const juce::String baseTimeParamID;
 
     std::unique_ptr<juce::Slider> slider;

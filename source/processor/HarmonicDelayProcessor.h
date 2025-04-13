@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PitchStepSequencer.h"
+#include "PluginContext.h"
 
 #include <atomic>
 #include <vector>
@@ -64,6 +65,10 @@ public:
     juce::AudioProcessorValueTreeState& getAPVTS() { return apvts; }
     const juce::AudioProcessorValueTreeState& getAPVTS() const { return apvts; }
     
+    // Get plugin context
+    PluginContext& getPluginContext() { return pluginContext; }
+    const PluginContext& getPluginContext() const { return pluginContext; }
+    
     // Public for testing
     float calculateDelayTimeSeconds(juce::AudioPlayHead* playHead) const;
     float calculatePitchModifiedDelay(float baseTimeSeconds) const;
@@ -84,6 +89,7 @@ private:
     void updatePitchStepSequencer(juce::AudioPlayHead* playHead);
     // Parameter management
     juce::AudioProcessorValueTreeState apvts;
+    PluginContext pluginContext;
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
     // Delay buffer management

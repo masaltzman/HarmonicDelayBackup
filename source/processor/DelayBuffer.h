@@ -54,14 +54,14 @@ public:
         if (channel < 2) // Stereo only for now
         {
             // Debug output for strong signals or periodically
-            if (std::abs(sample) > 1.0f || 
-                (enableExtraDebug && (++debugCounter % debugEvery == 0)))
-            {
-                std::cout << "Push: ch=" << channel 
-                          << ", val=" << sample 
-                          << ", counter=" << pushCounter
-                          << std::endl;
-            }
+            // if (std::abs(sample) > 1.0f || 
+            //     (enableExtraDebug && (++debugCounter % debugEvery == 0)))
+            // {
+            //     std::cout << "Push: ch=" << channel 
+            //               << ", val=" << sample 
+            //               << ", counter=" << pushCounter
+            //               << std::endl;
+            // }
             
             pushCounter++;
             delayLine.pushSample(channel, sample);

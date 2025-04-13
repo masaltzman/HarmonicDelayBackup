@@ -103,8 +103,8 @@ public:
 
 private:
     std::array<float, 16> steps_ {};
-    int lastStep_ = -1;
-    float currentValue_ = 0.0f;
+    std::atomic<int> lastStep_ = -1;
+    std::atomic<float> currentValue_ = 0.0f;
 
     // this is the value of the enum in Params.h, it will be converted to an
     // index into Params::divisionsPerQuarter in HarmonicDelayProcessor.cpp to

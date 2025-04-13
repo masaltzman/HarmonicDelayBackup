@@ -10,7 +10,8 @@ HarmonicDelayProcessor::HarmonicDelayProcessor()
     : AudioProcessor (BusesProperties()
               .withInput ("Input", juce::AudioChannelSet::stereo(), true)
               .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts (*this, nullptr, "Parameters", createParameterLayout())
+      apvts (*this, nullptr, "Parameters", createParameterLayout()),
+      pluginContext (apvts, [this]() { return pitchStepSequencer_.getCurrentStep(); })
 {
     // Initialize with nullptr buffer
     delayBufferSource.set (nullptr);
@@ -123,8 +124,8 @@ bool HarmonicDelayProcessor::isBusesLayoutSupported (const BusesLayout& layouts)
 // Helper methods
 float HarmonicDelayProcessor::calculateDelayTimeSeconds (juce::AudioPlayHead* jucePlayHead) const
 {
-    auto* baseTimeParam = apvts.getRawParameterValue (Params::baseTimeID);
-    auto* timeModeParam = apvts.getRawParameterValue (Params::timeModeID);
+    auto* baseTimeParam = pluginContext.getAPVTS().getRawParameterValue (Params::baseTimeID);
+    auto* timeModeParam = pluginContext.getAPVTS().getRawParameterValue (Params::timeModeID);
 
     if (baseTimeParam == nullptr || timeModeParam == nullptr)
         return defaultBaseTime;

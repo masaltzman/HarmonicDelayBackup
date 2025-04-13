@@ -1,6 +1,8 @@
 #pragma once
 
 #include "PitchStepSelector.h"
+#include "../processor/PluginContext.h"
+
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -27,7 +29,7 @@ private:
 class PitchStepSequencerComponent : public juce::Component
 {
 public:
-    PitchStepSequencerComponent(juce::AudioProcessorValueTreeState& apvts);
+    PitchStepSequencerComponent(PluginContext& pluginContext);
 
     void resized() override;
     
@@ -36,7 +38,7 @@ public:
 
 private:
     // Reference to the processor's APVTS
-    juce::AudioProcessorValueTreeState& apvtsRef;
+    PluginContext& pluginContext;
     
     // Labels
     std::unique_ptr<juce::Label> sequencerLabel;

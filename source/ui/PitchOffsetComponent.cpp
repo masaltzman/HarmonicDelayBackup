@@ -1,9 +1,9 @@
 #include "PitchOffsetComponent.h"
 #include "../params/Params.h"
-
+#include "../processor/PluginContext.h"
 //==============================================================================
-PitchOffsetComponent::PitchOffsetComponent(juce::AudioProcessorValueTreeState& apvts)
-    : apvtsRef(apvts)
+PitchOffsetComponent::PitchOffsetComponent(PluginContext& pluginContext)
+    : pluginContext(pluginContext)
 {
     // Create and setup the slider
     slider = std::make_unique<juce::Slider>(juce::Slider::RotaryHorizontalVerticalDrag,
@@ -19,11 +19,11 @@ PitchOffsetComponent::PitchOffsetComponent(juce::AudioProcessorValueTreeState& a
 
     // Create the attachment
     attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
-        apvts, Params::pitchOffsetID, *slider);
+        pluginContext.getAPVTS(), Params::pitchOffsetID, *slider);
 
     // Start listening to scale type parameter
-    apvtsRef.addParameterListener(Params::scaleTypeID, this);
-    apvtsRef.addParameterListener(Params::pitchOffsetID, this);
+    pluginContext.getAPVTS().addParameterListener(Params::scaleTypeID, this);
+    pluginContext.getAPVTS().addParameterListener(Params::pitchOffsetID, this);
 
     // Initial update of valid steps
     updatePitchSteps();
@@ -31,8 +31,8 @@ PitchOffsetComponent::PitchOffsetComponent(juce::AudioProcessorValueTreeState& a
 
 PitchOffsetComponent::~PitchOffsetComponent()
 {
-    apvtsRef.removeParameterListener(Params::scaleTypeID, this);
-    apvtsRef.removeParameterListener(Params::pitchOffsetID, this);
+    pluginContext.getAPVTS().removeParameterListener(Params::scaleTypeID, this);
+    pluginContext.getAPVTS().removeParameterListener(Params::pitchOffsetID, this);
 }
 
 void PitchOffsetComponent::parameterChanged(const juce::String& parameterID, float /*newValue*/)
@@ -45,7 +45,7 @@ void PitchOffsetComponent::parameterChanged(const juce::String& parameterID, flo
 
 void PitchOffsetComponent::updatePitchSteps()
 {
-    auto* scaleTypeParam = apvtsRef.getRawParameterValue(Params::scaleTypeID);
+    auto* scaleTypeParam = pluginContext.getAPVTS().getRawParameterValue(Params::scaleTypeID);
     if (scaleTypeParam != nullptr)
     {
         int scaleType = static_cast<int>(scaleTypeParam->load());

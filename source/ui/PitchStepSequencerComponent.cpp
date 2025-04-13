@@ -27,8 +27,8 @@ void SequencerLED::setState(bool newState)
 }
 
 //==============================================================================
-PitchStepSequencerComponent::PitchStepSequencerComponent(juce::AudioProcessorValueTreeState& apvts)
-    : apvtsRef(apvts)
+PitchStepSequencerComponent::PitchStepSequencerComponent(PluginContext& pluginContext)
+    : pluginContext(pluginContext)
 {
     // Create sequencer label
     sequencerLabel = std::make_unique<juce::Label>("Sequencer Label", "Delay Time Sequencer");
@@ -88,7 +88,7 @@ PitchStepSequencerComponent::PitchStepSequencerComponent(juce::AudioProcessorVal
 
     // Create the attachment
     stepDurationAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
-        apvts, Params::stepDurationID, *stepDurationBox);
+        pluginContext.getAPVTS(), Params::stepDurationID, *stepDurationBox);
 }
 
 void PitchStepSequencerComponent::updateStepValue(int index, float value)

@@ -3,19 +3,19 @@
 #include "../params/Params.h"
 
 //==============================================================================
-HarmonicDelayEditor::HarmonicDelayEditor(HarmonicDelayProcessor& p, juce::AudioProcessorValueTreeState& apvts)
-    : AudioProcessorEditor(&p), processorRef(p), apvtsRef(apvts)
+HarmonicDelayEditor::HarmonicDelayEditor(HarmonicDelayProcessor& p, PluginContext& pluginContext)
+    : AudioProcessorEditor(&p), processorRef(p), pluginContext(pluginContext)
 {
     // Create the delay time component
-    delayTimeControl = std::make_unique<DelayTimeComponent>(apvts, Params::baseTimeID);
+    delayTimeControl = std::make_unique<DelayTimeComponent>(pluginContext, Params::baseTimeID);
     addAndMakeVisible(delayTimeControl.get());
 
     // Create the pitch offset component
-    pitchOffsetControl = std::make_unique<PitchOffsetComponent>(apvts);
+    pitchOffsetControl = std::make_unique<PitchOffsetComponent>(pluginContext);
     addAndMakeVisible(pitchOffsetControl.get());
 
     // Create the pitch step sequencer
-    pitchStepSequencerComponent = std::make_unique<PitchStepSequencerComponent>(apvts);
+    pitchStepSequencerComponent = std::make_unique<PitchStepSequencerComponent>(pluginContext);
     addAndMakeVisible(pitchStepSequencerComponent.get());
     
     // Create the internal clock component
@@ -71,15 +71,15 @@ HarmonicDelayEditor::HarmonicDelayEditor(HarmonicDelayProcessor& p, juce::AudioP
 
     // Create parameter attachments
     feedbackAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
-        apvts, Params::feedbackID, *feedbackSlider);
+        pluginContext.getAPVTS(), Params::feedbackID, *feedbackSlider);
     mixAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
-        apvts, Params::wetDryMixID, *mixSlider);
+        pluginContext.getAPVTS(), Params::wetDryMixID, *mixSlider);
     timeRampAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
-        apvts, Params::timeRampID, *timeRampSlider);
+        pluginContext.getAPVTS(), Params::timeRampID, *timeRampSlider);
     scaleTypeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
-        apvts, Params::scaleTypeID, *scaleTypeBox);
+        pluginContext.getAPVTS(), Params::scaleTypeID, *scaleTypeBox);
     timeModeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
-        apvts, Params::timeModeID, *timeModeButton);
+        pluginContext.getAPVTS(), Params::timeModeID, *timeModeButton);
 
     // Setup the inspector button
     addAndMakeVisible(inspectButton);

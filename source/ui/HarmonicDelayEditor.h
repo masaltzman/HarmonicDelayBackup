@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../processor/HarmonicDelayProcessor.h"
+#include "../processor/PluginContext.h"
 // #include "BinaryData.h"
 #include "melatonin_inspector/melatonin_inspector.h"
 #include "PitchStepSelector.h"
@@ -14,7 +15,7 @@
 class HarmonicDelayEditor : public juce::AudioProcessorEditor
 {
 public:
-    explicit HarmonicDelayEditor(HarmonicDelayProcessor&, juce::AudioProcessorValueTreeState&);
+    explicit HarmonicDelayEditor(HarmonicDelayProcessor&, PluginContext&);
     ~HarmonicDelayEditor() override;
 
     //==============================================================================
@@ -25,8 +26,7 @@ private:
     // This reference is provided as a quick way for your editor to
     // access the processor object that created it.
     HarmonicDelayProcessor& processorRef;
-    juce::AudioProcessorValueTreeState& apvtsRef;
-
+    PluginContext& pluginContext;
     // Custom components
     std::unique_ptr<DelayTimeComponent> delayTimeControl;
     std::unique_ptr<PitchOffsetComponent> pitchOffsetControl;

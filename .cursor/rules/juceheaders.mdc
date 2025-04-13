@@ -1,0 +1,10 @@
+---
+description: 
+globs: 
+alwaysApply: true
+---
+
+# Your rule content
+
+Never use this: #include <JuceHeader.h> 
+instead include the header for the required module like this: #include <juce_core/juce_core.h>

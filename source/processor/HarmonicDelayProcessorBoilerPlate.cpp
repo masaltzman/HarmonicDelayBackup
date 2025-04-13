@@ -47,7 +47,7 @@ bool HarmonicDelayProcessor::hasEditor() const
 
 juce::AudioProcessorEditor* HarmonicDelayProcessor::createEditor()
 {
-    return new HarmonicDelayEditor (*this, apvts);
+    return new HarmonicDelayEditor (*this, pluginContext);
 }
 
 //==============================================================================
