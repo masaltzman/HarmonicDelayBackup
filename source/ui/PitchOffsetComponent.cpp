@@ -53,7 +53,6 @@ void PitchOffsetComponent::updatePitchSteps()
 
         // If current value isn't valid for the new scale, snap to nearest valid step
         float currentValue = static_cast<float>(slider->getValue());
-        DBG ("currentValue: " + juce::String (currentValue) + " scaleType: " + juce::String (scaleType) + " isValid: " + juce::String (isValidPitchStep(static_cast<int>(currentValue), scaleType) ? "true" : "false"));
         if (!isValidPitchStep(static_cast<int>(currentValue), scaleType))
         {
             // Find the nearest valid step

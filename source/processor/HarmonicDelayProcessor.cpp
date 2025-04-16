@@ -60,14 +60,14 @@ double HarmonicDelayProcessor::getTailLengthSeconds() const
 }
 
 //==============================================================================
-void HarmonicDelayProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+void HarmonicDelayProcessor::prepareToPlay (double sampleRate, int expectedSamplesPerBlock)
 {
     currentSampleRate = sampleRate;
 
     // Create processing spec for delay line
     juce::dsp::ProcessSpec spec;
     spec.sampleRate = sampleRate;
-    spec.maximumBlockSize = static_cast<unsigned int> (samplesPerBlock);
+    spec.maximumBlockSize = static_cast<unsigned int> (expectedSamplesPerBlock);
     spec.numChannels = 2; // Stereo for now
 
     // Create and prepare new delay buffer
@@ -88,7 +88,17 @@ void HarmonicDelayProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
     initialDelayTime = calculatePitchModifiedDelay (initialDelayTime);
     smoothedDelayTime.setCurrentAndTargetValue (initialDelayTime);
 
-    smoothedValuesForBlock.resize (static_cast<size_t> (samplesPerBlock * 8));
+    smoothedValuesForBlock.resize (static_cast<size_t> (expectedSamplesPerBlock * 8));
+
+    juce::dsp::IIR::Coefficients<float>::Ptr coefficients = juce::dsp::IIR::Coefficients<float>::makeLowPass(sampleRate, static_cast<float>(sampleRate / 4.0), 1.0f); //Example cutoff freq 10kHz, Q=1
+    filterSource_.set (std::make_unique<juce::dsp::IIR::Filter<float>>(coefficients));
+    filterSource_.cleanse();
+
+    auto oversampling = std::make_unique<juce::dsp::Oversampling<float>>(2, 2, juce::dsp::Oversampling<float>::FilterType::filterHalfBandFIREquiripple);
+    oversampling->initProcessing (static_cast<size_t>(expectedSamplesPerBlock));
+    oversampler_.set (std::move(oversampling));
+    oversampler_.cleanse();
+
 }
 
 void HarmonicDelayProcessor::releaseResources()
@@ -96,6 +106,8 @@ void HarmonicDelayProcessor::releaseResources()
     // Set buffer to nullptr and clean up
     delayBufferSource.set (nullptr);
     delayBufferSource.cleanse();
+    filterSource_.set (nullptr);
+    filterSource_.cleanse();
 }
 
 bool HarmonicDelayProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -268,6 +280,14 @@ void HarmonicDelayProcessor::updatePitchStepSequencer (juce::AudioPlayHead* juce
     }
 }
 
+juce::dsp::AudioBlock<float> HarmonicDelayProcessor::getOversampledBlock (juce::dsp::ProcessContextReplacing<float>& context)
+{
+    auto oversampler = oversampler_.get();
+    if (!oversampler)
+        return {};
+    return oversampler->processSamplesUp (context.getOutputBlock());
+}
+
 void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
     juce::ignoreUnused (midiMessages);
@@ -275,10 +295,16 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     juce::ScopedNoDenormals noDenormals;
     auto totalNumInputChannels = getTotalNumInputChannels();
     auto totalNumOutputChannels = getTotalNumOutputChannels();
+    juce::dsp::AudioBlock<float> inputBlock = juce::dsp::AudioBlock<float> (buffer);
+
+    juce::dsp::ProcessContextReplacing<float> context (inputBlock);
+    auto oversampledBlock = getOversampledBlock (context);
 
     // Clear any unused output channels
     for (auto i = totalNumInputChannels; i < totalNumOutputChannels; ++i)
         buffer.clear (i, 0, buffer.getNumSamples());
+
+    auto filter = filterSource_.get();
 
     // Get the delay buffer snapshot
     auto delayBufferReadPtr = delayBufferSource.get();
@@ -308,15 +334,9 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     {
         smoothedValuesForBlock[i] = smoothedDelayTime.getNextValue();
     }
+    DBG("smoothedValuesForBlock: " + juce::String(smoothedValuesForBlock[0]));
 
     auto currentSampleRateValue = currentSampleRate.load();
-
-    // Debug the parameters if needed
-    if (buffer.getNumSamples() > 0)
-    {
-        // OSLog("Processing with delay=" + std::to_string(smoothedValuesForBlock[0]) + "s, "
-        //       + "wet/dry=" + std::to_string(wetDry) + ", feedback=" + std::to_string(feedback));
-    }
 
     // Simple, straightforward processing - DelayLine handles the pointers internally
     for (int channel = 0; channel < totalNumInputChannels; ++channel)
@@ -331,7 +351,6 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
             // Calculate delay time in samples
             float delaySamples = smoothedValuesForBlock[i] * static_cast<float> (currentSampleRateValue);
             delaySamples = std::max (1.0f, delaySamples); // Ensure valid delay
-
             // Get the delayed sample
             float delayedSample = delayBufferReadPtr->popSample (channel, delaySamples);
 
