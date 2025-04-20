@@ -11,12 +11,17 @@ public:
     {
         hostSpec = spec;
         hostSampleRate = spec.sampleRate;
+        DBG("hostSampleRate: " << hostSampleRate);
+        DBG("OversampledDelay::prepare called. MaxBlockSize received: " + juce::String(spec.maximumBlockSize)); // Log input
         
         // Prepare Oversampler
         oversampler.reset();
         oversampler.initProcessing(spec.maximumBlockSize);
+        DBG("OversampledDelay::prepare finished initProcessing.");
+
         oversamplingFactor = static_cast<int>(oversampler.getOversamplingFactor());
         oversampledRate = hostSampleRate * oversamplingFactor;
+        DBG("oversampledRate: " << oversampledRate);
 
         // Prepare Delay Line for Oversampled Rate
         juce::dsp::ProcessSpec oversampledSpec = spec;
@@ -54,8 +59,6 @@ public:
         // --- Upsample ---
         auto oversampledBlock = oversampler.processSamplesUp(context.getInputBlock());
         auto numOversampledSamples = oversampledBlock.getNumSamples();
-        auto numHostSamples = context.getInputBlock().getNumSamples(); // Original block size
-
         int numChannels = oversampledBlock.getNumChannels();
 
         // --- Process at Oversampled Rate ---
@@ -70,7 +73,7 @@ public:
 
                 // *** Calculate delay time for THIS oversampled sample ***
                 // Option 1: Use pre-smoothed host values (simpler)
-                size_t hostSampleIndex = i / oversamplingFactor;
+                size_t hostSampleIndex = i / static_cast<size_t>(oversamplingFactor);
                 hostSampleIndex = std::min(hostSampleIndex, smoothedHostDelayValues.size() - 1); // Clamp index
                 float currentSmoothedDelaySecs = smoothedHostDelayValues[hostSampleIndex];
                 
@@ -105,7 +108,8 @@ public:
         }
 
         // --- Downsample ---
-        oversampler.processSamplesDown(oversampledBlock); // Writes result back into context block
+        // oversampler.processSamplesDown(oversampledBlock); // Writes result back into context block
+        oversampler.processSamplesDown(context.getOutputBlock());
     }
 
     void reset() {

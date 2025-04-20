@@ -25,6 +25,7 @@ Whenever the delay time changes, the buffered audio is read at a new speed, resu
 - **Buffered Delay Line**: Audio is written into a delay buffer. Reads are offset by a user-defined time that may shift dynamically (causing pitch fluctuations).
 - **Tape-Style Interpolation**: Changing the read position (for new delay times) in real time creates natural pitch modulation without separate pitch processing.
 - **Shared Delay for Both Channels**: At the current design stage, the same delay time and pitch offset are applied across stereo channels.
+- **Oversampling**: Audio is upsampled before processing begins, and downsampled just before returning the processed block
 
 ## Performance & Concurrency
 

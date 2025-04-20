@@ -1,9 +1,9 @@
 #include "HarmonicDelayProcessor.h"
 #include "../params/Params.h"
 #include "../utils/BeatDivisionCalculator.h"
-#include "DelayBuffer.h"
-#include "PitchStepSequencer.h"
 #include "../utils/OSLog.h"
+#include "OversampledDelay.h"
+#include "PitchStepSequencer.h"
 
 HarmonicDelayProcessor::HarmonicDelayProcessor()
     : AudioProcessor (BusesProperties()
@@ -13,16 +13,16 @@ HarmonicDelayProcessor::HarmonicDelayProcessor()
       pluginContext (apvts, [this]() { return pitchStepSequencer_.getCurrentStep(); })
 {
     // Initialize with nullptr buffer
-    delayBufferSource.set (nullptr);
-    
+    delayUnitSource.set (nullptr);
+
     // Initialize step sequencer
-    pendingSteps.fill(0.0f);
+    pendingSteps.fill (0.0f);
     pitchStepSequencer_.initializeSteps();
 }
 
 HarmonicDelayProcessor::~HarmonicDelayProcessor()
 {
-    delayBufferSource.cleanse();
+    delayUnitSource.cleanse();
 }
 
 double HarmonicDelayProcessor::getTailLengthSeconds() const
@@ -71,12 +71,12 @@ void HarmonicDelayProcessor::prepareToPlay (double sampleRate, int expectedSampl
     spec.numChannels = 2; // Stereo for now
 
     // Create and prepare new delay buffer
-    auto newBuffer = std::make_unique<DelayBuffer>();
+    auto newBuffer = std::make_unique<OversampledDelay>();
     newBuffer->prepare (spec, Params::maxDelaySeconds);
 
     // Update the source and clean old buffers
-    delayBufferSource.set (std::move (newBuffer));
-    delayBufferSource.cleanse();
+    delayUnitSource.set (std::move (newBuffer));
+    delayUnitSource.cleanse();
 
     // Initialize smoothed value with the correct ramp time from parameters
     auto* timeRampParam = apvts.getRawParameterValue (Params::timeRampID);
@@ -90,24 +90,15 @@ void HarmonicDelayProcessor::prepareToPlay (double sampleRate, int expectedSampl
 
     smoothedValuesForBlock.resize (static_cast<size_t> (expectedSamplesPerBlock * 8));
 
-    juce::dsp::IIR::Coefficients<float>::Ptr coefficients = juce::dsp::IIR::Coefficients<float>::makeLowPass(sampleRate, static_cast<float>(sampleRate / 4.0), 1.0f); //Example cutoff freq 10kHz, Q=1
-    filterSource_.set (std::make_unique<juce::dsp::IIR::Filter<float>>(coefficients));
-    filterSource_.cleanse();
-
-    auto oversampling = std::make_unique<juce::dsp::Oversampling<float>>(2, 2, juce::dsp::Oversampling<float>::FilterType::filterHalfBandFIREquiripple);
-    oversampling->initProcessing (static_cast<size_t>(expectedSamplesPerBlock));
-    oversampler_.set (std::move(oversampling));
-    oversampler_.cleanse();
-
+    auto oversampling = std::make_unique<juce::dsp::Oversampling<float>> (2, 2, juce::dsp::Oversampling<float>::FilterType::filterHalfBandFIREquiripple);
+    oversampling->initProcessing (static_cast<size_t> (expectedSamplesPerBlock));
 }
 
 void HarmonicDelayProcessor::releaseResources()
 {
     // Set buffer to nullptr and clean up
-    delayBufferSource.set (nullptr);
-    delayBufferSource.cleanse();
-    filterSource_.set (nullptr);
-    filterSource_.cleanse();
+    delayUnitSource.set (nullptr);
+    delayUnitSource.cleanse();
 }
 
 bool HarmonicDelayProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -183,15 +174,15 @@ float HarmonicDelayProcessor::calculateDelayTimeSeconds (juce::AudioPlayHead* ju
     }
 }
 
-float HarmonicDelayProcessor::calculatePitchModifiedDelay(float baseTimeSeconds) const
+float HarmonicDelayProcessor::calculatePitchModifiedDelay (float baseTimeSeconds) const
 {
     // Get the pitch offset from the parameter
-    auto* pitchOffsetParam = apvts.getRawParameterValue(Params::pitchOffsetID);
+    auto* pitchOffsetParam = apvts.getRawParameterValue (Params::pitchOffsetID);
     float pitchOffsetValue = pitchOffsetParam != nullptr ? pitchOffsetParam->load() : 0.0f;
-    
+
     // Check if sequencer is active
-    bool sequencerActive = apvts.getParameter(Params::sequencerActiveID)->getValue() > 0.5f;
-    
+    bool sequencerActive = apvts.getParameter (Params::sequencerActiveID)->getValue() > 0.5f;
+
     // If sequencer is active, add the step value to the base pitch offset
     if (sequencerActive)
     {
@@ -199,18 +190,18 @@ float HarmonicDelayProcessor::calculatePitchModifiedDelay(float baseTimeSeconds)
         if (currentStep >= 0 && currentStep < 16)
         {
             // Add the sequencer step value to the parameter value
-            pitchOffsetValue += pitchStepSequencer_.getStepValue(currentStep);
+            pitchOffsetValue += pitchStepSequencer_.getStepValue (currentStep);
         }
     }
-    
+
     // Calculate pitch-shifted time based on semitone conversion formula
     // For each semitone up, the time is multiplied by 2^(-1/12)
     // For each semitone down, the time is multiplied by 2^(1/12)
-    float ratio = std::pow(2.0f, -pitchOffsetValue / 12.0f);
+    float ratio = std::pow (2.0f, -pitchOffsetValue / 12.0f);
     float modifiedTime = baseTimeSeconds * ratio;
-    
+
     // Clamp to min/max range
-    return juce::jlimit(Params::minDelaySeconds, Params::maxDelaySeconds, modifiedTime);
+    return juce::jlimit (Params::minDelaySeconds, Params::maxDelaySeconds, modifiedTime);
 }
 
 float HarmonicDelayProcessor::getSmoothedDelayTime() const
@@ -227,6 +218,7 @@ void HarmonicDelayProcessor::updateSmoothedValues (juce::AudioPlayHead* jucePlay
     // Get the current ramp time from parameters
     auto* timeRampParam = apvts.getRawParameterValue (Params::timeRampID);
     float currentRampTime = timeRampParam != nullptr ? timeRampParam->load() : defaultTimeRamp;
+    // currentRampTime = calculateMinRampTime ();
 
     // Check if the ramp time has changed
     if (std::abs (currentRampTime - lastRampTime) > 0.001f)
@@ -234,59 +226,90 @@ void HarmonicDelayProcessor::updateSmoothedValues (juce::AudioPlayHead* jucePlay
         double currentSampleRateValue = currentSampleRate.load();
         smoothedDelayTime.reset (currentSampleRateValue, currentRampTime);
         lastRampTime = currentRampTime;
-        OSLog("Smoother reset with ramp time: " + std::to_string(currentRampTime));
+        OSLog ("Smoother reset with ramp time: " + std::to_string (currentRampTime));
     }
 
     // Update the smoothed value target - this will cause the value to ramp
     smoothedDelayTime.setTargetValue (targetDelayTime);
 }
 
-void HarmonicDelayProcessor::setStepValueFromUI(int index, float value)
+void HarmonicDelayProcessor::setStepValueFromUI (int index, float value)
 {
-    OSLog("Setting step value from UI: " + std::to_string(index) + " = " + std::to_string(value));
-    if (index >= 0 && index < static_cast<int>(pendingSteps.size()))
+    OSLog ("Setting step value from UI: " + std::to_string (index) + " = " + std::to_string (value));
+    if (index >= 0 && index < static_cast<int> (pendingSteps.size()))
     {
-        pendingSteps[static_cast<size_t>(index)] = value;
-        stepsNeedUpdate.store(true);
+        pendingSteps[static_cast<size_t> (index)] = value;
+        stepsNeedUpdate.store (true);
     }
 }
 
 void HarmonicDelayProcessor::updatePitchStepSequencer (juce::AudioPlayHead* jucePlayHead)
 {
     // Check if steps need updating
-    if (stepsNeedUpdate.exchange(false))
+    if (stepsNeedUpdate.exchange (false))
     {
-        pitchStepSequencer_.setSteps(pendingSteps);
+        pitchStepSequencer_.setSteps (pendingSteps);
     }
 
     auto* stepsPerQuarterParam = apvts.getRawParameterValue (Params::stepDurationID);
     if (stepsPerQuarterParam != nullptr)
     {
-        int stepsPerQuarterIndex = static_cast<int>(stepsPerQuarterParam->load()); // this is an enum for the step duration name (e.g. "Quarter Note"), it is not the number of steps per quarter
+        int stepsPerQuarterIndex = static_cast<int> (stepsPerQuarterParam->load()); // this is an enum for the step duration name (e.g. "Quarter Note"), it is not the number of steps per quarter
         float stepsPerQuarter = Params::divisionsPerQuarter[stepsPerQuarterIndex];
         pitchStepSequencer_.setStepsPerQuarter (stepsPerQuarter);
-        
+
         // Ensure sample rate is up to date for PPQ calculations
-        pitchStepSequencer_.setSampleRate(currentSampleRate.load());
-        
+        pitchStepSequencer_.setSampleRate (currentSampleRate.load());
+
         // Get position info from the playhead
         juce::Optional<juce::AudioPlayHead::PositionInfo> positionInfo;
-        
+
         if (jucePlayHead != nullptr)
             positionInfo = jucePlayHead->getPosition();
-        
+
         // Process with either host timing or calculated timing
-        pitchStepSequencer_.process(positionInfo);
+        pitchStepSequencer_.process (positionInfo);
     }
 }
 
-juce::dsp::AudioBlock<float> HarmonicDelayProcessor::getOversampledBlock (juce::dsp::ProcessContextReplacing<float>& context)
+#include <cmath>
+#include <algorithm>
+
+/**
+ * Computes the minimum ramp time (seconds) needed to move
+ * from currentDelayTime to targetDelayTime without exceeding
+ * a safe per‑sample pitch slew, scaled by oversamplingFactor.
+ *
+ * @param currentDelayTime    Current delay in seconds.
+ * @param targetDelayTime     Desired delay in seconds.
+ * @param oversamplingFactor  Oversampling factor (e.g. 1, 2, 4).
+ * @return                    Minimum ramp time in seconds.
+ */
+double HarmonicDelayProcessor::calculateMinRampTime(double currentDelayTime,
+                            double targetDelayTime,
+                            double oversamplingFactor)
 {
-    auto oversampler = oversampler_.get();
-    if (!oversampler)
-        return {};
-    return oversampler->processSamplesUp (context.getOutputBlock());
+    // Base max pitch deviation per sample at 1× OS (≈±3 semitones/sample)
+    constexpr double baseMaxDev = 0.25;
+
+    // Scale it by oversampling (higher OS → more tolerance)
+    double maxDev = baseMaxDev * std::max(1.0, oversamplingFactor);
+
+    // Total time change needed
+    double deltaT = std::abs(targetDelayTime - currentDelayTime);
+
+    // Safe slew rate (seconds of delay change per second) per sample
+    // = maxDev × delay length
+    double safeDtDt = maxDev * currentDelayTime;
+
+    // If safe slew is zero (e.g. currentDelayTime==0), no ramp needed
+    if (safeDtDt <= 0.0)
+        return 0.0;
+
+    // Minimum seconds to accomplish deltaT at that slew
+    return deltaT / safeDtDt;
 }
+
 
 void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
@@ -295,21 +318,23 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     juce::ScopedNoDenormals noDenormals;
     auto totalNumInputChannels = getTotalNumInputChannels();
     auto totalNumOutputChannels = getTotalNumOutputChannels();
-    juce::dsp::AudioBlock<float> inputBlock = juce::dsp::AudioBlock<float> (buffer);
-
-    juce::dsp::ProcessContextReplacing<float> context (inputBlock);
-    auto oversampledBlock = getOversampledBlock (context);
 
     // Clear any unused output channels
     for (auto i = totalNumInputChannels; i < totalNumOutputChannels; ++i)
         buffer.clear (i, 0, buffer.getNumSamples());
 
-    auto filter = filterSource_.get();
-
     // Get the delay buffer snapshot
-    auto delayBufferReadPtr = delayBufferSource.get();
-    if (!delayBufferReadPtr)
+    auto delayUnit = delayUnitSource.get();
+    if (!delayUnit)
+    {
+        DBG ("processBlock: delayUnit is null!");
         return; // Early return if buffer not initialized
+    }
+
+    // Prepare context
+    juce::dsp::AudioBlock<float> block (buffer);
+    // IMPORTANT: Use ProcessContextReplacing if OversampledDelay::process expects it
+    juce::dsp::ProcessContextReplacing<float> context (block);
 
     auto jucePlayHead = getPlayHead();
 
@@ -325,44 +350,22 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     auto* wetDryParam = apvts.getRawParameterValue (Params::wetDryMixID);
     float wetDry = wetDryParam != nullptr ? wetDryParam->load() : defaultWetDry;
 
-    // Pre-calculate all smoothed values for this block
-    auto numSamples = buffer.getNumSamples();
-
-    jassert (smoothedValuesForBlock.size() >= static_cast<size_t>(numSamples));
-
-    for (size_t i = 0; i < static_cast<size_t> (numSamples); ++i)
+    // Calculate smoothed values for this block at HOST rate
+    auto numHostSamples = buffer.getNumSamples();
+    jassert (smoothedValuesForBlock.size() >= static_cast<size_t> (numHostSamples));
+    for (size_t i = 0; i < static_cast<size_t> (numHostSamples); ++i)
     {
         smoothedValuesForBlock[i] = smoothedDelayTime.getNextValue();
     }
-    DBG("smoothedValuesForBlock: " + juce::String(smoothedValuesForBlock[0]));
+    float targetDelayForBlock = smoothedValuesForBlock[static_cast<size_t> (numHostSamples) - 1]; // Or maybe the first value? Or average? Depends on needs.
 
-    auto currentSampleRateValue = currentSampleRate.load();
+    // --- Pass processing to the dedicated unit ---
+    delayUnit->process (context,
+        targetDelayForBlock, // Pass a single target or...
+        smoothedValuesForBlock, // Pass the whole vector
+        feedback,
+        wetDry);
 
-    // Simple, straightforward processing - DelayLine handles the pointers internally
-    for (int channel = 0; channel < totalNumInputChannels; ++channel)
-    {
-        auto* channelData = buffer.getWritePointer (channel);
-
-        for (size_t i = 0; i < static_cast<size_t> (numSamples); ++i)
-        {
-            // Get the current dry sample
-            float drySample = channelData[i];
-
-            // Calculate delay time in samples
-            float delaySamples = smoothedValuesForBlock[i] * static_cast<float> (currentSampleRateValue);
-            delaySamples = std::max (1.0f, delaySamples); // Ensure valid delay
-            // Get the delayed sample
-            float delayedSample = delayBufferReadPtr->popSample (channel, delaySamples);
-
-            // Create new sample with feedback added
-            float inputWithFeedback = drySample + (delayedSample * feedback);
-
-            // Push the new sample to the delay line
-            delayBufferReadPtr->pushSample (channel, inputWithFeedback);
-
-            // Mix dry and wet signal for output
-            channelData[i] = (drySample * (1.0f - wetDry)) + (delayedSample * wetDry);
-        }
-    }
-    currentSmoothedDelayTime = smoothedValuesForBlock[static_cast<size_t> (numSamples - 1)];
+    // --- Update any remaining state ---
+    currentSmoothedDelayTime = smoothedValuesForBlock[numHostSamples - 1];
 }

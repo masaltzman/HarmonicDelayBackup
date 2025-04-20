@@ -12,7 +12,7 @@
 #include <juce_dsp/juce_dsp.h>
 
 // Forward declarations
-class DelayBuffer;
+class OversampledDelay;
 
 #if (MSVC)
     #include "ipps.h"
@@ -40,7 +40,9 @@ public:
 
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
 
-    juce::dsp::AudioBlock<float> getOversampledBlock (juce::dsp::ProcessContextReplacing<float>& context);
+    double calculateMinRampTime(double currentDelayTime,
+                            double targetDelayTime,
+                            double oversamplingFactor);
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     juce::AudioProcessorEditor* createEditor() override;
@@ -93,8 +95,6 @@ private:
     PluginContext pluginContext;
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
-    // Delay buffer management
-    Snapshot::Source<DelayBuffer> delayBufferSource;
     std::atomic<double> currentSampleRate { 44100.0 };
 
     // Parameter smoothing
@@ -108,8 +108,7 @@ private:
     std::array<float, 16> pendingSteps {};
     std::atomic<bool> stepsNeedUpdate { false };
 
-    Snapshot::Source<juce::dsp::IIR::Filter<float>> filterSource_;
-    Snapshot::Source<juce::dsp::Oversampling<float>> oversampler_;
+    Snapshot::Source<OversampledDelay> delayUnitSource;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HarmonicDelayProcessor)
 };
