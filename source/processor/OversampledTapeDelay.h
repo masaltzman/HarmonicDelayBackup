@@ -51,10 +51,15 @@ public:
             }
     }
 
-    void setDelay (float delaySeconds)
+    void setDelaySeconds (float delaySeconds)
     {
         float delaySamplesOS = static_cast<float> (delaySeconds * sampleRateHz_ * static_cast<double> (oversampler_.getOversamplingFactor()));
         tape_.setTargetDelay (delaySamplesOS);
+    }
+
+    void setDelaySamples (float delaySamples)
+    {
+        tape_.setDelayInSamples (delaySamples);
     }
 
 private:
