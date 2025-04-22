@@ -71,9 +71,9 @@ void HarmonicDelayProcessor::prepareToPlay (double sampleRate, int expectedSampl
     spec.numChannels = 2; // Stereo for now
 
     // Create and prepare new delay buffer
-    auto newBuffer = std::make_unique<OversampledTapeDelay>(2, Params::maxDelaySeconds * sampleRate, 2);
+    auto newBuffer = std::make_unique<OversampledTapeDelay> (2, Params::maxDelaySeconds, 4);
     newBuffer->prepare (spec);
-    newBuffer->setDelay (calculateDelayTimeSeconds (getPlayHead()));
+    newBuffer->setTargetDelay (calculateDelayTimeSeconds (getPlayHead()));
 
     // Update the source and clean old buffers
     delayUnitSource.set (std::move (newBuffer));
@@ -109,6 +109,28 @@ bool HarmonicDelayProcessor::isBusesLayoutSupported (const BusesLayout& layouts)
 #endif
 }
 
+BpmAndTimeSig HarmonicDelayProcessor::getBpmAndTimeSigFromPlayHead (juce::AudioPlayHead* playHead) const
+{ // Get tempo and time signature from host
+    auto positionInfoOpt = BeatDivisionCalculator::getPositionInfo (playHead);
+    BpmAndTimeSig result;
+    if (positionInfoOpt.hasValue())
+    {
+        auto info = *positionInfoOpt;
+
+        if (info.getBpm().hasValue())
+            result.bpm = *info.getBpm();
+
+        auto timeSignature = info.getTimeSignature();
+        double numerator = 4;
+        if (timeSignature)
+        {
+            auto ts = *timeSignature;
+            result.timeSigNum = ts.numerator;
+        }
+    }
+    return result;
+}
+
 // Helper methods
 float HarmonicDelayProcessor::calculateDelayTimeSeconds (std::optional<juce::AudioPlayHead*> jucePlayHead) const
 {
@@ -126,42 +148,22 @@ float HarmonicDelayProcessor::calculateDelayTimeSeconds (std::optional<juce::Aud
         // Direct time mode - use the parameter value (in seconds)
         return baseTime;
     }
-    else if (jucePlayHead.has_value())
+    double bpm = 120.0;
+    double timeSigNum = 4.0;
+
+    if (jucePlayHead.has_value())
     {
-        // Beat division mode - map baseTime from [0.01, 8.0] to [0.0, 1.0] for the calculator
-        // This allows the parameter to maintain its native range while properly mapping to beat divisions
-        float normalizedValue = juce::jmap (baseTime, Params::minDelaySeconds, Params::maxDelaySeconds, 0.0f, 1.0f);
-        normalizedValue = juce::jlimit (0.0f, 1.0f, normalizedValue);
-
-        // Get tempo and time signature from host
-        auto positionInfoOpt = BeatDivisionCalculator::getPositionInfo (jucePlayHead.value());
-        double bpm = 120.0;
-        double timeSigNum = 4.0; // Default to 4 if we can't get a real signature
-
-        if (positionInfoOpt.hasValue())
-        {
-            auto info = *positionInfoOpt;
-
-            if (info.getBpm().hasValue())
-                bpm = *info.getBpm();
-
-            auto timeSignature = info.getTimeSignature();
-            double numerator = 4;
-            if (timeSignature)
-            {
-                auto ts = *timeSignature;
-                numerator = ts.numerator;
-                timeSigNum = numerator;
-            }
-        }
-
-        // Calculate delay time using the normalized value
-        return BeatDivisionCalculator::calculateDelaySeconds (normalizedValue, bpm, timeSigNum);
+        auto bpmAndTimeSig = getBpmAndTimeSigFromPlayHead (jucePlayHead.value());
+        bpm = bpmAndTimeSig.bpm;
+        timeSigNum = bpmAndTimeSig.timeSigNum;
     }
-    else
-    {
-        throw std::runtime_error ("No playhead provided to calculateDelayTimeSeconds");
-    }
+    // Beat division mode - map baseTime from [0.01, 8.0] to [0.0, 1.0] for the calculator
+    // This allows the parameter to maintain its native range while properly mapping to beat divisions
+    float normalizedValue = juce::jmap (baseTime, Params::minDelaySeconds, Params::maxDelaySeconds, 0.0f, 1.0f);
+    normalizedValue = juce::jlimit (0.0f, 1.0f, normalizedValue);
+
+    // Calculate delay time using the normalized value
+    return BeatDivisionCalculator::calculateDelaySeconds (normalizedValue, bpm, timeSigNum);
 }
 
 float HarmonicDelayProcessor::calculatePitchModifiedDelay (float baseTimeSeconds) const
@@ -233,8 +235,8 @@ void HarmonicDelayProcessor::updatePitchStepSequencer (juce::AudioPlayHead* juce
     }
 }
 
-#include <cmath>
 #include <algorithm>
+#include <cmath>
 
 /**
  * Computes the minimum ramp time (seconds) needed to move
@@ -246,18 +248,18 @@ void HarmonicDelayProcessor::updatePitchStepSequencer (juce::AudioPlayHead* juce
  * @param oversamplingFactor  Oversampling factor (e.g. 1, 2, 4).
  * @return                    Minimum ramp time in seconds.
  */
-double HarmonicDelayProcessor::calculateMinRampTime(double currentDelayTime,
-                            double targetDelayTime,
-                            double oversamplingFactor)
+double HarmonicDelayProcessor::calculateMinRampTime (double currentDelayTime,
+    double targetDelayTime,
+    double oversamplingFactor)
 {
     // Base max pitch deviation per sample at 1× OS (≈±3 semitones/sample)
     constexpr double baseMaxDev = 0.25;
 
     // Scale it by oversampling (higher OS → more tolerance)
-    double maxDev = baseMaxDev * std::max(1.0, oversamplingFactor);
+    double maxDev = baseMaxDev * std::max (1.0, oversamplingFactor);
 
     // Total time change needed
-    double deltaT = std::abs(targetDelayTime - currentDelayTime);
+    double deltaT = std::abs (targetDelayTime - currentDelayTime);
 
     // Safe slew rate (seconds of delay change per second) per sample
     // = maxDev × delay length
@@ -270,7 +272,6 @@ double HarmonicDelayProcessor::calculateMinRampTime(double currentDelayTime,
     // Minimum seconds to accomplish deltaT at that slew
     return deltaT / safeDtDt;
 }
-
 
 void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
@@ -291,7 +292,6 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
         DBG ("processBlock: delayUnit is null!");
         return; // Early return if buffer not initialized
     }
-
 
     auto jucePlayHead = getPlayHead();
 

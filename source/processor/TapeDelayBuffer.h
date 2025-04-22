@@ -1,6 +1,5 @@
 #pragma once
 
-#include "../params/Params.h"
 #include <cmath>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_dsp/juce_dsp.h>
@@ -18,16 +17,20 @@ public:
        @param rampTimeSeconds   real-world seconds over which to glide playback rate
     */
     TapeDelayBuffer (int numChannels,
-        size_t maxDelaySamples,
+        float maxDelaySeconds,
         double rampTimeSeconds = 0.005)
-        : buffer_ (numChannels, static_cast<int> (maxDelaySamples)),
+        : buffer_ (nullptr),
+          numChannels_ (numChannels),
+          maxDelaySeconds_ (maxDelaySeconds),
           rampTimeSeconds_ (rampTimeSeconds),
           sampleRateHz_ (0.0),
           writeHead_ (0),
           readHead_ (0.0f),
           targetDelaySamples_ (static_cast<float> (0.0f)),
-          rateSmoother_ (1.0f)
+          rateSmoother_ (1.0f),
+          anchorPending_ (false)
     {
+        DBG ("TapeDelayBuffer constructor, maxDelaySeconds: " << maxDelaySeconds_ << " rampTimeSeconds: " << rampTimeSeconds_);
     }
 
     /**
@@ -37,13 +40,18 @@ public:
     {
         jassert (sampleRateHz > 0.0);
         sampleRateHz_ = sampleRateHz;
+        auto numSamples = std::max<size_t> (1, size_t (maxDelaySeconds_ * sampleRateHz_));
+        buffer_ = std::make_unique<juce::AudioBuffer<float>> (numChannels_,
+            static_cast<int> (numSamples));
         rateSmoother_.reset (sampleRateHz_, rampTimeSeconds_);
+        DBG ("TapeDelayBuffer prepare, numSamples: " << numSamples << " buffer size: " << buffer_->getNumSamples());
     }
 
     /** Zero buffer, heads, and restart glide at unity speed. */
     void clear()
     {
-        buffer_.clear();
+        jassert (buffer_ != nullptr); // must call prepare() first
+        buffer_->clear();
         writeHead_ = 0;
         readHead_ = 0.0f;
         targetDelaySamples_ = 0.0f;
@@ -53,10 +61,11 @@ public:
     /** Push one sample, advance write head, read one sample, advance read head. */
     inline float processSample (int channel, float inSample)
     {
-        jassert (channel >= 0 && channel < buffer_.getNumChannels());
+        jassert (buffer_ != nullptr); // must call prepare() first
+        jassert (channel >= 0 && channel < buffer_->getNumChannels());
         // --- write ---
-        buffer_.setSample (channel, writeHead_, inSample);
-        const size_t bufferSize = buffer_.getNumSamples();
+        buffer_->setSample (channel, writeHead_, inSample);
+        const size_t bufferSize = buffer_->getNumSamples();
         if (++writeHead_ >= bufferSize)
             writeHead_ = 0;
 
@@ -65,8 +74,8 @@ public:
         int idx0 = static_cast<int> (readHeadFloor) % static_cast<int> (bufferSize);
         int idx1 = (idx0 + 1) % static_cast<int> (bufferSize);
         float frac = readHead_ - readHeadFloor;
-        float s0 = buffer_.getSample (channel, idx0);
-        float s1 = buffer_.getSample (channel, idx1);
+        float s0 = buffer_->getSample (channel, idx0);
+        float s1 = buffer_->getSample (channel, idx1);
         float out = s0 + frac * (s1 - s0);
 
         // --- advance read head with smoothing ---
@@ -92,7 +101,8 @@ public:
     /** Glide smoothly to a new delay gap (in samples). */
     void setTargetDelay (float newDelaySamples)
     {
-        jassert (newDelaySamples >= 0.0f && newDelaySamples <= buffer_.getNumSamples());
+        jassert (buffer_ != nullptr); // must call prepare() first
+        jassert (newDelaySamples >= 0.0f && newDelaySamples <= buffer_->getNumSamples());
         jassert (sampleRateHz_ > 0.0);
         float currentGap = measureDelay();
         anchorPending_ = true;
@@ -108,23 +118,27 @@ public:
     /** Force an exact delay gap (kills any drift). */
     void setDelayInSamples (float delaySamples)
     {
+        jassert (buffer_ != nullptr);
         readHead_ = static_cast<float> (writeHead_) - delaySamples;
         if (readHead_ < 0.0f)
-            readHead_ += static_cast<float> (buffer_.getNumSamples());
+            readHead_ += static_cast<float> (buffer_->getNumSamples());
         targetDelaySamples_ = delaySamples;
     }
 
     /** How many samples currently separate write head from read head. */
     float measureDelay() const
     {
+        jassert (buffer_ != nullptr); // must call prepare() first
         float diff = static_cast<float> (writeHead_) - readHead_;
         if (diff < 0.0f)
-            diff += static_cast<float> (buffer_.getNumSamples());
+            diff += static_cast<float> (buffer_->getNumSamples());
         return diff;
     }
 
 private:
-    juce::AudioBuffer<float> buffer_;
+    std::unique_ptr<juce::AudioBuffer<float>> buffer_;
+    int numChannels_;
+    float maxDelaySeconds_;
     double rampTimeSeconds_;
     double sampleRateHz_;
     size_t writeHead_;

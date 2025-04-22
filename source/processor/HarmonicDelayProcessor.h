@@ -29,6 +29,12 @@ namespace
 
 }
 
+struct BpmAndTimeSig
+{
+    double bpm = 0.0;
+    double timeSigNum = 0.0;
+};
+
 class HarmonicDelayProcessor : public juce::AudioProcessor
 {
 public:
@@ -88,6 +94,7 @@ private:
     // Helper methods
     void initializeParameters();
     void updatePitchStepSequencer (juce::AudioPlayHead* playHead);
+    BpmAndTimeSig getBpmAndTimeSigFromPlayHead (juce::AudioPlayHead* playHead) const;
     // Parameter management
     juce::AudioProcessorValueTreeState apvts;
     PluginContext pluginContext;
