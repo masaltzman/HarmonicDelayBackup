@@ -63,6 +63,16 @@ public:
         tape_.setDelayInSamples (delaySamples);
     }
 
+    void setMix (float mix)
+    {
+        tape_.setMix (mix);
+    }
+
+    void setFeedback (float feedback)
+    {
+        tape_.setFeedback (feedback);
+    }
+
 private:
     constexpr size_t getOversamplingExponent (size_t multiplier)
     {

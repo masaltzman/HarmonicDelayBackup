@@ -6,31 +6,34 @@
 
 /**
     A sample-rate–agnostic circular buffer that handles smooth delay-time glides
-    once you supply it the true (oversampled) sample rate in prepare().
+    with wet/dry mix and feedback.
 */
 class TapeDelayBuffer
 {
 public:
     /**
        @param numChannels       number of audio channels
-       @param maxDelaySamples   maximum delay in samples (already multiplied by oversample factor)
+       @param maxDelaySeconds   maximum delay in seconds (already multiplied by oversample factor)
        @param rampTimeSeconds   real-world seconds over which to glide playback rate
     */
     TapeDelayBuffer (int numChannels,
-        float maxDelaySeconds,
-        double rampTimeSeconds = 0.005)
-        : buffer_ (nullptr),
-          numChannels_ (numChannels),
-          maxDelaySeconds_ (maxDelaySeconds),
-          rampTimeSeconds_ (rampTimeSeconds),
-          sampleRateHz_ (0.0),
-          writeHead_ (0),
-          readHead_ (0.0f),
-          targetDelaySamples_ (static_cast<float> (0.0f)),
-          rateSmoother_ (1.0f),
-          anchorPending_ (false)
+                     float maxDelaySeconds,
+                     double rampTimeSeconds = 0.005)
+        : buffer_(nullptr),
+          numChannels_(numChannels),
+          maxDelaySeconds_(maxDelaySeconds),
+          rampTimeSeconds_(rampTimeSeconds),
+          sampleRateHz_(0.0),
+          writeHead_(0),
+          readHead_(0.0f),
+          targetDelaySamples_(0.0f),
+          rateSmoother_(1.0f),
+          mix_(0.5f),           // default 50/50 wet/dry mix
+          feedback_(0.0f),      // default no feedback
+          anchorPending_(false)
     {
-        DBG ("TapeDelayBuffer constructor, maxDelaySeconds: " << maxDelaySeconds_ << " rampTimeSeconds: " << rampTimeSeconds_);
+        DBG ("TapeDelayBuffer constructor: maxDelaySeconds=" << maxDelaySeconds_ 
+             << " rampTimeSeconds=" << rampTimeSeconds_);
     }
 
     /**
@@ -42,15 +45,15 @@ public:
         sampleRateHz_ = sampleRateHz;
         auto numSamples = std::max<size_t> (1, size_t (maxDelaySeconds_ * sampleRateHz_));
         buffer_ = std::make_unique<juce::AudioBuffer<float>> (numChannels_,
-            static_cast<int> (numSamples));
+                                                              static_cast<int> (numSamples));
         rateSmoother_.reset (sampleRateHz_, rampTimeSeconds_);
-        DBG ("TapeDelayBuffer prepare, numSamples: " << numSamples << " buffer size: " << buffer_->getNumSamples());
+        DBG ("TapeDelayBuffer prepare: buffer size=" << buffer_->getNumSamples());
     }
 
     /** Zero buffer, heads, and restart glide at unity speed. */
     void clear()
     {
-        jassert (buffer_ != nullptr); // must call prepare() first
+        jassert (buffer_ != nullptr);
         buffer_->clear();
         writeHead_ = 0;
         readHead_ = 0.0f;
@@ -58,27 +61,34 @@ public:
         rateSmoother_.reset (sampleRateHz_, rampTimeSeconds_);
     }
 
-    /** Push one sample, advance write head, read one sample, advance read head. */
+    /** Process one sample: apply delay with feedback & mix. */
     inline float processSample (int channel, float inSample)
     {
-        jassert (buffer_ != nullptr); // must call prepare() first
+        jassert (buffer_);
         jassert (channel >= 0 && channel < buffer_->getNumChannels());
-        // --- write ---
-        buffer_->setSample (channel, writeHead_, inSample);
         const size_t bufferSize = buffer_->getNumSamples();
+
+        // --- read delayed sample ---
+        float readFloor = std::floor (readHead_);
+        int idx0 = static_cast<int> (readFloor) % static_cast<int> (bufferSize);
+        int idx1 = (idx0 + 1) % static_cast<int> (bufferSize);
+        float frac = readHead_ - readFloor;
+        float s0 = buffer_->getSample (channel, idx0);
+        float s1 = buffer_->getSample (channel, idx1);
+        float delayed = s0 + frac * (s1 - s0);
+
+        // --- compute wet/dry mix ---
+        float wet  = delayed;
+        float dry  = inSample;
+        float out  = dry * (1.0f - mix_) + wet * mix_;
+
+        // --- write input + feedback into buffer ---
+        float toWrite = inSample + feedback_ * delayed;
+        buffer_->setSample (channel, writeHead_, toWrite);
         if (++writeHead_ >= bufferSize)
             writeHead_ = 0;
 
-        // --- linear interp read ---
-        float readHeadFloor = std::floor (readHead_);
-        int idx0 = static_cast<int> (readHeadFloor) % static_cast<int> (bufferSize);
-        int idx1 = (idx0 + 1) % static_cast<int> (bufferSize);
-        float frac = readHead_ - readHeadFloor;
-        float s0 = buffer_->getSample (channel, idx0);
-        float s1 = buffer_->getSample (channel, idx1);
-        float out = s0 + frac * (s1 - s0);
-
-        // --- advance read head with smoothing ---
+        // --- advance read head with rate smoothing ---
         float rate = rateSmoother_.getNextValue();
         readHead_ += rate;
         if (readHead_ >= static_cast<float> (bufferSize))
@@ -86,24 +96,35 @@ public:
         else if (readHead_ < 0.0f)
             readHead_ += static_cast<float> (bufferSize);
 
-        // --- re-anchor if within half a sample of target, meaning we're done ramping and can go back to unity ---
+        // --- re-anchor if close to target ---
         if (anchorPending_
             && std::abs (measureDelay() - targetDelaySamples_) < 0.5f)
         {
             setDelayInSamples (targetDelaySamples_);
-            rateSmoother_.setCurrentAndTargetValue (1.0f); // go back to unity
-            anchorPending_ = false; // done anchoring
+            rateSmoother_.setCurrentAndTargetValue (1.0f);
+            anchorPending_ = false;
         }
 
         return out;
     }
 
+    /** Set fraction [0..1] of wet/dry mix. */
+    void setMix (float mix)
+    {
+        mix_ = juce::jlimit (0.0f, 1.0f, mix);
+    }
+
+    /** Set feedback amount (typically < 1.0 to avoid runaway). */
+    void setFeedback (float fb)
+    {
+        feedback_ = juce::jlimit (-1.0f, 1.0f, fb);
+    }
+
     /** Glide smoothly to a new delay gap (in samples). */
     void setTargetDelay (float newDelaySamples)
     {
-        jassert (buffer_ != nullptr); // must call prepare() first
+        jassert (buffer_);
         jassert (newDelaySamples >= 0.0f && newDelaySamples <= buffer_->getNumSamples());
-        jassert (sampleRateHz_ > 0.0);
         float currentGap = measureDelay();
         anchorPending_ = true;
         targetDelaySamples_ = newDelaySamples;
@@ -111,14 +132,12 @@ public:
                               ? (currentGap / newDelaySamples)
                               : 1.0f;
         rateSmoother_.setTargetValue (bendRatio);
-        // once the smoother is done ramping, that doesn't mean that we have reached the target delay
-        // the smoother is controller the rate, not the delay
     }
 
     /** Force an exact delay gap (kills any drift). */
     void setDelayInSamples (float delaySamples)
     {
-        jassert (buffer_ != nullptr);
+        jassert (buffer_);
         readHead_ = static_cast<float> (writeHead_) - delaySamples;
         if (readHead_ < 0.0f)
             readHead_ += static_cast<float> (buffer_->getNumSamples());
@@ -128,7 +147,7 @@ public:
     /** How many samples currently separate write head from read head. */
     float measureDelay() const
     {
-        jassert (buffer_ != nullptr); // must call prepare() first
+        jassert (buffer_);
         float diff = static_cast<float> (writeHead_) - readHead_;
         if (diff < 0.0f)
             diff += static_cast<float> (buffer_->getNumSamples());
@@ -145,5 +164,7 @@ private:
     float readHead_;
     float targetDelaySamples_;
     juce::SmoothedValue<float> rateSmoother_;
-    bool anchorPending_ = false;
+    float mix_;
+    float feedback_;
+    bool anchorPending_;
 };

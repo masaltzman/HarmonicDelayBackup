@@ -235,43 +235,7 @@ void HarmonicDelayProcessor::updatePitchStepSequencer (juce::AudioPlayHead* juce
     }
 }
 
-#include <algorithm>
 #include <cmath>
-
-/**
- * Computes the minimum ramp time (seconds) needed to move
- * from currentDelayTime to targetDelayTime without exceeding
- * a safe per‑sample pitch slew, scaled by oversamplingFactor.
- *
- * @param currentDelayTime    Current delay in seconds.
- * @param targetDelayTime     Desired delay in seconds.
- * @param oversamplingFactor  Oversampling factor (e.g. 1, 2, 4).
- * @return                    Minimum ramp time in seconds.
- */
-double HarmonicDelayProcessor::calculateMinRampTime (double currentDelayTime,
-    double targetDelayTime,
-    double oversamplingFactor)
-{
-    // Base max pitch deviation per sample at 1× OS (≈±3 semitones/sample)
-    constexpr double baseMaxDev = 0.25;
-
-    // Scale it by oversampling (higher OS → more tolerance)
-    double maxDev = baseMaxDev * std::max (1.0, oversamplingFactor);
-
-    // Total time change needed
-    double deltaT = std::abs (targetDelayTime - currentDelayTime);
-
-    // Safe slew rate (seconds of delay change per second) per sample
-    // = maxDev × delay length
-    double safeDtDt = maxDev * currentDelayTime;
-
-    // If safe slew is zero (e.g. currentDelayTime==0), no ramp needed
-    if (safeDtDt <= 0.0)
-        return 0.0;
-
-    // Minimum seconds to accomplish deltaT at that slew
-    return deltaT / safeDtDt;
-}
 
 void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
@@ -305,6 +269,11 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     auto* wetDryParam = apvts.getRawParameterValue (Params::wetDryMixID);
     float wetDry = wetDryParam != nullptr ? wetDryParam->load() : defaultWetDry;
 
+    float delayTime = calculateDelayTimeSeconds (jucePlayHead);
+
     // --- Pass processing to the dedicated unit ---
+    delayUnit->setFeedback (feedback);
+    delayUnit->setMix (wetDry);
+    delayUnit->setTargetDelay (delayTime);
     delayUnit->processBlock (buffer);
 }
