@@ -12,7 +12,7 @@
 #include <juce_dsp/juce_dsp.h>
 
 // Forward declarations
-class OversampledDelay;
+class OversampledTapeDelay;
 
 #if (MSVC)
     #include "ipps.h"
@@ -73,9 +73,8 @@ public:
     const PluginContext& getPluginContext() const { return pluginContext; }
 
     // Public for testing
-    float calculateDelayTimeSeconds (juce::AudioPlayHead* playHead) const;
+    float calculateDelayTimeSeconds (std::optional<juce::AudioPlayHead*> playHead) const;
     float calculatePitchModifiedDelay (float baseTimeSeconds) const;
-    float getSmoothedDelayTime() const;
 
     // Method for UI to update sequencer steps
     void setStepValueFromUI (int index, float value);
@@ -88,7 +87,6 @@ public:
 private:
     // Helper methods
     void initializeParameters();
-    void updateSmoothedValues (juce::AudioPlayHead* playHead);
     void updatePitchStepSequencer (juce::AudioPlayHead* playHead);
     // Parameter management
     juce::AudioProcessorValueTreeState apvts;
@@ -97,18 +95,12 @@ private:
 
     std::atomic<double> currentSampleRate { 44100.0 };
 
-    // Parameter smoothing
-    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> smoothedDelayTime;
-    std::vector<float> smoothedValuesForBlock;
-    float lastRampTime { -1.0f }; // To track changes in ramp time parameter
-    std::atomic<float> currentSmoothedDelayTime { 0.0f };
-
     // Pitch step sequencing
     PitchStepSequencer pitchStepSequencer_;
     std::array<float, 16> pendingSteps {};
     std::atomic<bool> stepsNeedUpdate { false };
 
-    Snapshot::Source<OversampledDelay> delayUnitSource;
+    Snapshot::Source<OversampledTapeDelay> delayUnitSource;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HarmonicDelayProcessor)
 };

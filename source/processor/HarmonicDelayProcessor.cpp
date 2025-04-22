@@ -2,7 +2,7 @@
 #include "../params/Params.h"
 #include "../utils/BeatDivisionCalculator.h"
 #include "../utils/OSLog.h"
-#include "OversampledDelay.h"
+#include "OversampledTapeDelay.h"
 #include "PitchStepSequencer.h"
 
 HarmonicDelayProcessor::HarmonicDelayProcessor()
@@ -71,27 +71,13 @@ void HarmonicDelayProcessor::prepareToPlay (double sampleRate, int expectedSampl
     spec.numChannels = 2; // Stereo for now
 
     // Create and prepare new delay buffer
-    auto newBuffer = std::make_unique<OversampledDelay>();
-    newBuffer->prepare (spec, Params::maxDelaySeconds);
+    auto newBuffer = std::make_unique<OversampledTapeDelay>(2, Params::maxDelaySeconds * sampleRate, 2);
+    newBuffer->prepare (spec);
+    newBuffer->setDelay (calculateDelayTimeSeconds (getPlayHead()));
 
     // Update the source and clean old buffers
     delayUnitSource.set (std::move (newBuffer));
     delayUnitSource.cleanse();
-
-    // Initialize smoothed value with the correct ramp time from parameters
-    auto* timeRampParam = apvts.getRawParameterValue (Params::timeRampID);
-    float initialRampTime = timeRampParam != nullptr ? timeRampParam->load() : defaultTimeRamp;
-    smoothedDelayTime.reset (sampleRate, initialRampTime);
-
-    // Initialize with the current delay time to avoid initial ramp
-    float initialDelayTime = calculateDelayTimeSeconds (getPlayHead());
-    initialDelayTime = calculatePitchModifiedDelay (initialDelayTime);
-    smoothedDelayTime.setCurrentAndTargetValue (initialDelayTime);
-
-    smoothedValuesForBlock.resize (static_cast<size_t> (expectedSamplesPerBlock * 8));
-
-    auto oversampling = std::make_unique<juce::dsp::Oversampling<float>> (2, 2, juce::dsp::Oversampling<float>::FilterType::filterHalfBandFIREquiripple);
-    oversampling->initProcessing (static_cast<size_t> (expectedSamplesPerBlock));
 }
 
 void HarmonicDelayProcessor::releaseResources()
@@ -124,7 +110,7 @@ bool HarmonicDelayProcessor::isBusesLayoutSupported (const BusesLayout& layouts)
 }
 
 // Helper methods
-float HarmonicDelayProcessor::calculateDelayTimeSeconds (juce::AudioPlayHead* jucePlayHead) const
+float HarmonicDelayProcessor::calculateDelayTimeSeconds (std::optional<juce::AudioPlayHead*> jucePlayHead) const
 {
     auto* baseTimeParam = pluginContext.getAPVTS().getRawParameterValue (Params::baseTimeID);
     auto* timeModeParam = pluginContext.getAPVTS().getRawParameterValue (Params::timeModeID);
@@ -140,7 +126,7 @@ float HarmonicDelayProcessor::calculateDelayTimeSeconds (juce::AudioPlayHead* ju
         // Direct time mode - use the parameter value (in seconds)
         return baseTime;
     }
-    else
+    else if (jucePlayHead.has_value())
     {
         // Beat division mode - map baseTime from [0.01, 8.0] to [0.0, 1.0] for the calculator
         // This allows the parameter to maintain its native range while properly mapping to beat divisions
@@ -148,7 +134,7 @@ float HarmonicDelayProcessor::calculateDelayTimeSeconds (juce::AudioPlayHead* ju
         normalizedValue = juce::jlimit (0.0f, 1.0f, normalizedValue);
 
         // Get tempo and time signature from host
-        auto positionInfoOpt = BeatDivisionCalculator::getPositionInfo (jucePlayHead);
+        auto positionInfoOpt = BeatDivisionCalculator::getPositionInfo (jucePlayHead.value());
         double bpm = 120.0;
         double timeSigNum = 4.0; // Default to 4 if we can't get a real signature
 
@@ -171,6 +157,10 @@ float HarmonicDelayProcessor::calculateDelayTimeSeconds (juce::AudioPlayHead* ju
 
         // Calculate delay time using the normalized value
         return BeatDivisionCalculator::calculateDelaySeconds (normalizedValue, bpm, timeSigNum);
+    }
+    else
+    {
+        throw std::runtime_error ("No playhead provided to calculateDelayTimeSeconds");
     }
 }
 
@@ -202,35 +192,6 @@ float HarmonicDelayProcessor::calculatePitchModifiedDelay (float baseTimeSeconds
 
     // Clamp to min/max range
     return juce::jlimit (Params::minDelaySeconds, Params::maxDelaySeconds, modifiedTime);
-}
-
-float HarmonicDelayProcessor::getSmoothedDelayTime() const
-{
-    return currentSmoothedDelayTime;
-}
-
-void HarmonicDelayProcessor::updateSmoothedValues (juce::AudioPlayHead* jucePlayHead)
-{
-    // Calculate the target delay time
-    float baseTime = calculateDelayTimeSeconds (jucePlayHead);
-    float targetDelayTime = calculatePitchModifiedDelay (baseTime);
-
-    // Get the current ramp time from parameters
-    auto* timeRampParam = apvts.getRawParameterValue (Params::timeRampID);
-    float currentRampTime = timeRampParam != nullptr ? timeRampParam->load() : defaultTimeRamp;
-    // currentRampTime = calculateMinRampTime ();
-
-    // Check if the ramp time has changed
-    if (std::abs (currentRampTime - lastRampTime) > 0.001f)
-    {
-        double currentSampleRateValue = currentSampleRate.load();
-        smoothedDelayTime.reset (currentSampleRateValue, currentRampTime);
-        lastRampTime = currentRampTime;
-        OSLog ("Smoother reset with ramp time: " + std::to_string (currentRampTime));
-    }
-
-    // Update the smoothed value target - this will cause the value to ramp
-    smoothedDelayTime.setTargetValue (targetDelayTime);
 }
 
 void HarmonicDelayProcessor::setStepValueFromUI (int index, float value)
@@ -331,16 +292,10 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
         return; // Early return if buffer not initialized
     }
 
-    // Prepare context
-    juce::dsp::AudioBlock<float> block (buffer);
-    // IMPORTANT: Use ProcessContextReplacing if OversampledDelay::process expects it
-    juce::dsp::ProcessContextReplacing<float> context (block);
 
     auto jucePlayHead = getPlayHead();
 
     updatePitchStepSequencer (jucePlayHead);
-    // Update smoothed values for this block
-    updateSmoothedValues (jucePlayHead);
 
     // Get feedback parameter
     auto* feedbackParam = apvts.getRawParameterValue (Params::feedbackID);
@@ -350,22 +305,6 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     auto* wetDryParam = apvts.getRawParameterValue (Params::wetDryMixID);
     float wetDry = wetDryParam != nullptr ? wetDryParam->load() : defaultWetDry;
 
-    // Calculate smoothed values for this block at HOST rate
-    auto numHostSamples = buffer.getNumSamples();
-    jassert (smoothedValuesForBlock.size() >= static_cast<size_t> (numHostSamples));
-    for (size_t i = 0; i < static_cast<size_t> (numHostSamples); ++i)
-    {
-        smoothedValuesForBlock[i] = smoothedDelayTime.getNextValue();
-    }
-    float targetDelayForBlock = smoothedValuesForBlock[static_cast<size_t> (numHostSamples) - 1]; // Or maybe the first value? Or average? Depends on needs.
-
     // --- Pass processing to the dedicated unit ---
-    delayUnit->process (context,
-        targetDelayForBlock, // Pass a single target or...
-        smoothedValuesForBlock, // Pass the whole vector
-        feedback,
-        wetDry);
-
-    // --- Update any remaining state ---
-    currentSmoothedDelayTime = smoothedValuesForBlock[numHostSamples - 1];
+    delayUnit->processBlock (buffer);
 }

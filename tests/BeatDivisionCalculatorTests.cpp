@@ -31,7 +31,7 @@ TEST_CASE ("BeatDivisionCalculator", "[processor]")
         baseTimeParameter->setValueNotifyingHost (baseTimeParameter->convertTo0to1 (Params::minDelaySeconds));
 
         // Directly test the calculation function
-        float calculatedDelay = processor.calculateDelayTimeSeconds();
+        float calculatedDelay = processor.calculateDelayTimeSeconds({});
         REQUIRE (calculatedDelay == Catch::Approx (8.0f).margin (0.01f));
     }
 
@@ -43,7 +43,7 @@ TEST_CASE ("BeatDivisionCalculator", "[processor]")
         baseTimeParameter->setValueNotifyingHost (baseTimeParameter->convertTo0to1 (targetValue));
 
         // Directly test the calculation function
-        float calculatedDelay = processor.calculateDelayTimeSeconds();
+        float calculatedDelay = processor.calculateDelayTimeSeconds({});
         REQUIRE (calculatedDelay == Catch::Approx (0.5f).margin (0.01f));
     }
 
@@ -55,7 +55,7 @@ TEST_CASE ("BeatDivisionCalculator", "[processor]")
         baseTimeParameter->setValueNotifyingHost (baseTimeParameter->convertTo0to1 (targetValue));
 
         // Directly test the calculation function
-        float calculatedDelay = processor.calculateDelayTimeSeconds();
+        float calculatedDelay = processor.calculateDelayTimeSeconds({});
         REQUIRE (calculatedDelay == Catch::Approx (0.167f).margin (0.01f));
     }
 
@@ -73,7 +73,7 @@ TEST_CASE ("BeatDivisionCalculator", "[processor]")
         baseTimeParameter->setValueNotifyingHost (baseTimeParameter->convertTo0to1 (targetValue));
 
         // Directly test the calculation function
-        float actualDelay = processor.calculateDelayTimeSeconds();
+        float actualDelay = processor.calculateDelayTimeSeconds({});
         REQUIRE (actualDelay == Catch::Approx (0.1875f).margin (0.01f)); // Expected: 2.0s * 0.09375f = 0.1875s
     }
 
@@ -84,7 +84,7 @@ TEST_CASE ("BeatDivisionCalculator", "[processor]")
         baseTimeParameter->setValueNotifyingHost (baseTimeParameter->convertTo0to1 (Params::maxDelaySeconds));
 
         // Directly test the calculation function
-        float calculatedDelay = processor.calculateDelayTimeSeconds();
+        float calculatedDelay = processor.calculateDelayTimeSeconds({});
         REQUIRE (calculatedDelay == Catch::Approx (0.0625f).margin (0.01f));
     }
 } 
