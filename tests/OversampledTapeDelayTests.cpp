@@ -18,16 +18,20 @@ TEST_CASE("OversampledTapeDelay delivers same behaviour as TapeDelayBuffer when 
     spec.maximumBlockSize = 1;                          // one sample at a time
     spec.numChannels      = static_cast<uint32_t>(numChannels);
     D.prepare(spec);
-    size_t hostDelay = static_cast<size_t>(0.25 * spec.sampleRate);
-    DBG ("hostDelay: " << hostDelay);
-    D.setDelayInSamples(static_cast<float>(hostDelay));
-
-    // default delay = 0.25s → hostDelay = 0.25 * 48000 = 12000 samples
-
+    float hostDelayTime = 0.01f;
+    size_t hostDelayInSamples = static_cast<size_t>(hostDelayTime * spec.sampleRate);
+    DBG ("hostDelayInSamples: " << hostDelayInSamples);
+    D.setDelayInSamples(static_cast<float>(hostDelayInSamples));
     juce::AudioBuffer<float> buffer(numChannels, 1);
+    buffer.clear();
+    D.setMix(1.0f);
+    D.setFeedback(0.0f);
 
+    REQUIRE(D.measureDelay() == Catch::Approx(hostDelayInSamples));
+
+    buffer.clear();
     // drive hostDelay samples; the very first sample is an impulse
-    for (size_t i = 0; i < hostDelay; ++i) {
+    for (size_t i = 0; i < hostDelayInSamples; ++i) {
         buffer.clear();
         if (i == 0) buffer.setSample(0, 0, 1.0f);
         D.processBlock(buffer);

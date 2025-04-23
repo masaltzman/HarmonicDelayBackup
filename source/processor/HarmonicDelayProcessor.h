@@ -13,6 +13,7 @@
 
 // Forward declarations
 class OversampledTapeDelay;
+class TapeDelayBuffer;
 
 #if (MSVC)
     #include "ipps.h"
@@ -98,6 +99,8 @@ private:
     std::atomic<bool> stepsNeedUpdate { false };
 
     Snapshot::Source<OversampledTapeDelay> delayUnitSource;
+    Snapshot::Source<TapeDelayBuffer> bufferSource;
+
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HarmonicDelayProcessor)
 };

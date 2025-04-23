@@ -33,14 +33,33 @@ public:
         auto block = juce::dsp::AudioBlock<float> (buffer);
         auto osBlock = oversampler_.processSamplesUp (block);
 
-        // 2) run tape delay at oversampled rate
-        for (size_t ch = 0; ch < osBlock.getNumChannels(); ++ch)
-            for (size_t i = 0; i < osBlock.getNumSamples(); ++i)
-            {
-                float in = osBlock.getChannelPointer (ch)[i];
+        auto numCh = osBlock.getNumChannels();
+        auto numSmpls = osBlock.getNumSamples();
 
-                osBlock.getChannelPointer (ch)[i] = tape_.processSample (static_cast<int> (ch), in);
+        jassert (static_cast<int> (numCh) == tape_.getNumChannels());
+        jassert (numCh <= 16); // since you use a 16-slot frame array
+
+        std::vector<const float*> inPtrs (numCh);
+        std::vector<float*> outPtrs (numCh);
+        for (size_t ch = 0; ch < numCh; ++ch)
+        {
+            inPtrs[ch] = osBlock.getChannelPointer (ch);
+            outPtrs[ch] = osBlock.getChannelPointer (ch);
+        }
+
+        for (size_t i = 0; i < numSmpls; ++i)
+        {
+            // construct 1-frame channel pointer arrays using offsets
+            const float* inFramePtrs[16]; // max channels
+            float* outFramePtrs[16];
+            for (size_t ch = 0; ch < numCh; ++ch)
+            {
+                inFramePtrs[ch] = inPtrs[ch] + i;
+                outFramePtrs[ch] = outPtrs[ch] + i;
             }
+
+            tape_.processFrame (inFramePtrs, outFramePtrs);
+        }
 
         // 3) downsample
         oversampler_.processSamplesDown (block);
@@ -71,6 +90,11 @@ public:
     void setFeedback (float feedback)
     {
         tape_.setFeedback (feedback);
+    }
+
+    float measureDelay() const
+    {
+        return tape_.measureDelay() / static_cast<float> (oversampler_.getOversamplingFactor());
     }
 
 private:

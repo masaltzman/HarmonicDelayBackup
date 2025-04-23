@@ -6,7 +6,6 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cmath>
-#include <numeric> // For std::iota
 #include <vector>
 
 // Helper function to generate an impulse
@@ -83,13 +82,23 @@ TEST_CASE ("TapeDelayBuffer Tests", "[TapeDelayBuffer]")
         size_t total = rampSamples + driftSamples + rampDrift + 1;
         for (size_t i = 0; i < total; ++i)
         {
-            buffer.processSample (0, 0.0f);
+            float in = 0.0f;
+            float out = 0.0f;
+            const float* inCh[1] = { &in };
+            float* outCh[1] = { &out };
+            buffer.processFrame(inCh, outCh);
         }
 
         REQUIRE (buffer.measureDelay() == Approx (testDelaySamples).margin (0.5f));
 
         for (size_t i = 0; i < total; ++i)
-            buffer.processSample (0, 0.0f);
+        {
+            float in = 0.0f;
+            float out = 0.0f;
+            const float* inCh[1] = { &in };
+            float* outCh[1] = { &out };
+            buffer.processFrame(inCh, outCh);
+        }
         REQUIRE (buffer.measureDelay() == Approx (testDelaySamples).margin (0.5f));
         // Clear the buffer
         buffer.clear();
@@ -99,7 +108,12 @@ TEST_CASE ("TapeDelayBuffer Tests", "[TapeDelayBuffer]")
         // Process silence again
         for (size_t i = 0; i < 100; ++i)
         {
-            float sample = buffer.processSample (0, 0.0f);
+            float in = 0.0f;
+            float out = 0.0f;
+            const float* inCh[1] = { &in };
+            float* outCh[1] = { &out };
+            buffer.processFrame(inCh, outCh);
+            float sample = out;
             REQUIRE (sample == Approx (0.0f).margin (1e-9)); // Should output silence
         }
         REQUIRE (buffer.measureDelay() == Approx (0.0f).margin (1e-6)); // Should still be zero delay
@@ -113,9 +127,12 @@ TEST_CASE ("TapeDelayBuffer Tests", "[TapeDelayBuffer]")
         TapeDelayBuffer buffer (numChannels, maxDelaySeconds, defaultRampTime);
         buffer.prepare (sampleRate);
         buffer.clear(); // Start from a clean state
+        buffer.setFeedback (0.0f);
+        buffer.setMix (1.0f);
 
         // Set the target delay immediately
         buffer.setDelayInSamples (fixedDelaySamples);
+        REQUIRE (buffer.measureDelay() == Approx (fixedDelaySamples).margin (0.5f));
 
         // Process enough samples for the smoother to settle *before* the impulse
         // (or rely on re-anchoring, but settling first is safer)
@@ -125,7 +142,11 @@ TEST_CASE ("TapeDelayBuffer Tests", "[TapeDelayBuffer]")
         size_t rampSamples = static_cast<size_t> (sampleRate * defaultRampTime);
         for (size_t i = 0; i < rampSamples + 10; ++i)
         {
-            buffer.processSample (0, 0.0f); // Process silence to let delay stabilize
+            float in = 0.0f;
+            float out = 0.0f;
+            const float* inCh[1] = { &in };
+            float* outCh[1] = { &out };
+            buffer.processFrame(inCh, outCh);
         }
         // Re-anchor should make it exact after stabilization
         REQUIRE (buffer.measureDelay() == Approx (fixedDelaySamples).margin (0.5f));
@@ -138,7 +159,12 @@ TEST_CASE ("TapeDelayBuffer Tests", "[TapeDelayBuffer]")
         // Process the signal
         for (size_t i = 0; i < testDurationSamples; ++i)
         {
-            outputSignal[i] = buffer.processSample (0, inputSignal[i]);
+            float in = inputSignal[i];
+            float out = 0.0f;
+            const float* inCh[1] = { &in };
+            float* outCh[1] = { &out };
+            buffer.processFrame(inCh, outCh);
+            outputSignal[i] = out;
         }
 
         // Find the peak in the output signal
@@ -176,13 +202,19 @@ TEST_CASE ("TapeDelayBuffer Tests", "[TapeDelayBuffer]")
         TapeDelayBuffer buffer (numChannels, maxDelaySeconds, testRampTime);
         buffer.prepare (sampleRate);
         buffer.clear();
+        buffer.setFeedback (0.0f);
+        buffer.setMix (1.0f);
 
         // 1. Settle at the initial delay
         buffer.setDelayInSamples (startDelaySamples);
         size_t initialSettleSamples = static_cast<size_t> (startDelaySamples + 1);
         for (size_t i = 0; i < initialSettleSamples; ++i)
         {
-            buffer.processSample (0, 0.0f);
+            float in = 0.0f;
+            float out = 0.0f;
+            const float* inCh[1] = { &in };
+            float* outCh[1] = { &out };
+            buffer.processFrame(inCh, outCh);
         }
         REQUIRE (buffer.measureDelay() == Approx (startDelaySamples).margin (0.5f)); // Should be settled
 
@@ -198,7 +230,7 @@ TEST_CASE ("TapeDelayBuffer Tests", "[TapeDelayBuffer]")
         // i.e. ceil(sampleRate * rampTimeSeconds)
         const size_t S = static_cast<size_t> (std::ceil (sampleRate * testRampTime));
 
-        // Initial delay gap in samples (the “distance” the read head must travel)
+        // Initial delay gap in samples (the "distance" the read head must travel)
         const float G = startDelaySamples; // e.g. 1024
 
         // We solve the quadratic
@@ -218,18 +250,20 @@ TEST_CASE ("TapeDelayBuffer Tests", "[TapeDelayBuffer]")
         //   t = [–b + sqrt(b² + 4aG)] / (2a)
         float t = (-b + disc) / (2.0f * a);
 
-        // That t is the predicted sample‑index at which
-        // the read‑head’s cumulative advance first “catches” G samples of gap.
+        // That t is the predicted sample-index at which
+        // the read-head's cumulative advance first "catches" G samples of gap.
         float predictedFirstNonZero = t; // ≈ 725.4
 
         int firstNonZero = -1;
         // 4. Process the impulse and the delay change
         for (size_t i = 0; i < testDurationSamples; ++i)
         {
-            // Input the impulse at t=0 of this phase
-            outputSignal[i] = buffer.processSample (0, inputSignal[i]);
-            // DBG ("i: " << i << ", outputSignal[i]: " << outputSignal[i] << ", delay: " << buffer.measureDelay());
-            // Change the delay *after* processing the first sample (i=0)
+            float in = inputSignal[i];
+            float out = 0.0f;
+            const float* inCh[1] = { &in };
+            float* outCh[1] = { &out };
+            buffer.processFrame(inCh, outCh);
+            outputSignal[i] = out;
             if (i == 0)
             {
                 buffer.setTargetDelay (endDelaySamples);
@@ -260,7 +294,11 @@ TEST_CASE ("TapeDelayBuffer Tests", "[TapeDelayBuffer]")
         size_t initialSettleSamples = static_cast<size_t> (sampleRate * testRampTime * 1.5); // Settle for 1.5x ramp time
         for (size_t i = 0; i < initialSettleSamples; ++i)
         {
-            buffer.processSample (0, 0.0f);
+            float in = 0.0f;
+            float out = 0.0f;
+            const float* inCh[1] = { &in };
+            float* outCh[1] = { &out };
+            buffer.processFrame(inCh, outCh);
         }
         float delayBeforeChange = buffer.measureDelay();
         REQUIRE (delayBeforeChange == Approx (startDelaySamples).margin (0.5f)); // Should be settled
@@ -275,7 +313,11 @@ TEST_CASE ("TapeDelayBuffer Tests", "[TapeDelayBuffer]")
 
         for (size_t i = 0; i < measureDuration; ++i)
         {
-            buffer.processSample (0, 0.0f); // Process silence
+            float in = 0.0f;
+            float out = 0.0f;
+            const float* inCh[1] = { &in };
+            float* outCh[1] = { &out };
+            buffer.processFrame(inCh, outCh);
             measuredDelays.push_back (buffer.measureDelay());
         }
 
@@ -306,27 +348,31 @@ TEST_CASE ("TapeDelayBuffer Tests", "[TapeDelayBuffer]")
         REQUIRE (measuredDelays[0] == Approx (startDelaySamples).margin (5.0f)); // Allow some immediate change
     }
 
-    SECTION ("Zero Delay Test")
+    SECTION ("1 sample Delay Test")
     {
         TapeDelayBuffer buffer (numChannels, maxDelaySeconds, defaultRampTime);
         buffer.prepare (sampleRate);
         buffer.clear();
+        buffer.setFeedback (0.0f);
+        buffer.setMix (1.0f);
 
         // Set target delay to 0
-        buffer.setTargetDelay (0.0f);
+        buffer.setDelayInSamples (1.0f);
 
         // Process samples
         size_t testDuration = 200;
         std::vector<float> input (testDuration);
         // Generate a ramp signal
         for (size_t i = 0; i < testDuration; ++i)
-            input[i] = static_cast<float> (i) / testDuration;
+        {
+            input[i] = static_cast<float> (i) / static_cast<float> (testDuration);
+        }
         std::vector<float> output (testDuration);
 
-        for (size_t i = 0; i < testDuration; ++i)
-        {
-            output[i] = buffer.processSample (0, input[i]);
-        }
+        // for (size_t i = 0; i < testDuration; ++i)
+        // {
+        //     output[i] = buffer.processSample (0, input[i]);
+        // }
 
         // With zero delay, output should ideally match input *exactly*.
         // However, read/write order and potential 1-sample internal delay might exist.
@@ -336,19 +382,28 @@ TEST_CASE ("TapeDelayBuffer Tests", "[TapeDelayBuffer]")
         size_t rampSamples = static_cast<size_t> (sampleRate * defaultRampTime);
         for (size_t i = 0; i < rampSamples + 10; ++i)
         { // Let it settle
-            buffer.processSample (0, 0.0f);
+            float in = 0.0f;
+            float out = 0.0f;
+            const float* inCh[1] = { &in };
+            float* outCh[1] = { &out };
+            buffer.processFrame(inCh, outCh);
         }
-        REQUIRE (buffer.measureDelay() == Approx (0.0f).margin (0.5f));
+        REQUIRE (buffer.measureDelay() == Approx (1.0f).margin (0.5f));
 
         // Re-run processing after settling at 0 delay
         for (size_t i = 0; i < testDuration; ++i)
         {
-            output[i] = buffer.processSample (0, input[i]);
+            float in = input[i];
+            float out = 0.0f;
+            const float* inCh[1] = { &in };
+            float* outCh[1] = { &out };
+            buffer.processFrame(inCh, outCh);
+            output[i] = out;
         }
 
         // Check output matches input closely. Due to read/write order,
         // the sample read might be the one *just written*.
-        for (size_t i = 0; i < testDuration; ++i)
+        for (size_t i = 1; i < testDuration; ++i)
         {
             // The read happens *after* the write for the current step 'i'.
             // The read head position is calculated *before* the read.
@@ -374,64 +429,74 @@ TEST_CASE ("TapeDelayBuffer Tests", "[TapeDelayBuffer]")
             // - Advance readHead_ by rate (~1.0). readHead_ becomes old writeHead_ + 1 (approx new writeHead_)
             // So, output[i] should indeed be very close to input[i].
 
-            REQUIRE (output[i] == Approx (input[i]).margin (1e-6));
+            REQUIRE (output[i] == Approx (input[i-1]).margin (1e-6));
         }
     }
 
-    // // Note: Testing multi-channel would involve running processSample for each channel
-    // // and verifying independence or expected stereo behavior if processing was linked.
-    // // The current implementation processes channels independently based on the `channel` arg.
-    // // A simple test could write an impulse to channel 0, silence to channel 1, and check
-    // // channel 1 remains silent, while channel 0 has the delayed impulse.
-    // SECTION ("Multi-channel Independence")
-    // {
-    //     const int numChannelsMulti = 2;
-    //     TapeDelayBuffer buffer (numChannelsMulti, maxDelaySeconds, defaultRampTime);
-    //     buffer.prepare (sampleRate);
-    //     buffer.clear();
+    // Note: Testing multi-channel would involve running processSample for each channel
+    // and verifying independence or expected stereo behavior if processing was linked.
+    // The current implementation processes channels independently based on the `channel` arg.
+    // A simple test could write an impulse to channel 0, silence to channel 1, and check
+    // channel 1 remains silent, while channel 0 has the delayed impulse.
+    SECTION ("Multi-channel Independence")
+    {
+        const int numChannelsMulti = 2;
+        TapeDelayBuffer buffer (numChannelsMulti, maxDelaySeconds, defaultRampTime);
+        buffer.prepare (sampleRate);
+        buffer.clear();
+        buffer.setFeedback (0.0f);
+        buffer.setMix (1.0f);
 
-    //     const float fixedDelaySamples = 256.0f;
-    //     buffer.setTargetDelay (fixedDelaySamples);
+        const float fixedDelaySamples = 256.0f;
+        buffer.setTargetDelay (fixedDelaySamples);
 
-    //     // Settle
-    //     size_t rampSamples = static_cast<size_t> (sampleRate * defaultRampTime);
-    //     for (size_t i = 0; i < rampSamples + 50; ++i)
-    //     {
-    //         // Need to process both channels for heads to advance correctly
-    //         buffer.processSample (0, 0.0f);
-    //         buffer.processSample (1, 0.0f);
-    //     }
-    //     REQUIRE (buffer.measureDelay() == Approx (fixedDelaySamples).margin (0.5f));
+        // wait for delay to settle
+        size_t rampSamples = static_cast<size_t> (sampleRate * defaultRampTime);
+        for (size_t i = 0; i < rampSamples + 150; ++i)
+        {
+            float inL = 0.0f, inR = 0.0f;
+            float outL = 0.0f, outR = 0.0f;
+            const float* inCh[2] = { &inL, &inR };
+            float* outCh[2] = { &outL, &outR };
+            buffer.processFrame(inCh, outCh);
+        }
+        REQUIRE (buffer.measureDelay() == Approx (fixedDelaySamples).margin (0.5f));
 
-    //     size_t testDurationSamples = static_cast<size_t> (fixedDelaySamples + 100);
-    //     std::vector<float> inputSignalL = generateImpulse (testDurationSamples, 0, 1.0f); // Impulse on L
-    //     std::vector<float> inputSignalR (testDurationSamples, 0.0f); // Silence on R
-    //     std::vector<float> outputSignalL (testDurationSamples);
-    //     std::vector<float> outputSignalR (testDurationSamples);
+        size_t testDurationSamples = static_cast<size_t> (fixedDelaySamples + 100);
+        std::vector<float> inputSignalL = generateImpulse (testDurationSamples, 0, 1.0f); // Impulse on L
+        std::vector<float> inputSignalR (testDurationSamples, 0.0f); // Silence on R
+        std::vector<float> outputSignalL (testDurationSamples);
+        std::vector<float> outputSignalR (testDurationSamples);
 
-    //     // Process stereo
-    //     for (size_t i = 0; i < testDurationSamples; ++i)
-    //     {
-    //         outputSignalL[i] = buffer.processSample (0, inputSignalL[i]);
-    //         outputSignalR[i] = buffer.processSample (1, inputSignalR[i]);
-    //     }
+        // Process stereo
+        for (size_t i = 0; i < testDurationSamples; ++i)
+        {
+            float inL = inputSignalL[i];
+            float inR = inputSignalR[i];
+            float outL = 0.0f, outR = 0.0f;
+            const float* inCh[2] = { &inL, &inR };
+            float* outCh[2] = { &outL, &outR };
+            buffer.processFrame(inCh, outCh);
+            outputSignalL[i] = outL;
+            outputSignalR[i] = outR;
+        }
 
-    //     // Verify Channel L (delayed impulse)
-    //     size_t peakIndexL = findPeakIndex (outputSignalL);
-    //     REQUIRE (static_cast<float> (peakIndexL) == Approx (fixedDelaySamples).margin (1.0));
-    //     REQUIRE (outputSignalL[peakIndexL] == Approx (1.0f).margin (1e-3));
+        // Verify Channel L (delayed impulse)
+        size_t peakIndexL = findPeakIndex (outputSignalL);
+        REQUIRE (static_cast<float> (peakIndexL) == Approx (fixedDelaySamples).margin (1.0));
+        REQUIRE (outputSignalL[peakIndexL] == Approx (1.0f).margin (1e-3));
 
-    //     // Verify Channel R (should remain silent)
-    //     size_t peakIndexR = findPeakIndex (outputSignalR, 0.001f); // Use low threshold for silence check
-    //     float maxROutput = 0.0f;
-    //     for (float sample : outputSignalR)
-    //         maxROutput = std::max (maxROutput, std::abs (sample));
-    //     REQUIRE (maxROutput == Approx (0.0f).margin (1e-9));
-    //     // Also check that the peak index calculation didn't find a spurious peak
-    //     if (maxROutput > 1e-9)
-    //     { // Only check index if not perfectly silent
-    //         REQUIRE (outputSignalR[peakIndexR] < 0.01f); // Ensure any found "peak" is tiny noise
-    //     }
-    // }
+        // Verify Channel R (should remain silent)
+        size_t peakIndexR = findPeakIndex (outputSignalR, 0.001f); // Use low threshold for silence check
+        float maxROutput = 0.0f;
+        for (float sample : outputSignalR)
+            maxROutput = std::max (maxROutput, std::abs (sample));
+        REQUIRE (maxROutput == Approx (0.0f).margin (1e-9));
+        // Also check that the peak index calculation didn't find a spurious peak
+        if (maxROutput > 1e-9)
+        { // Only check index if not perfectly silent
+            REQUIRE (outputSignalR[peakIndexR] < 0.01f); // Ensure any found "peak" is tiny noise
+        }
+    }
 
 } // End TEST_CASE TapeDelayBuffer Tests

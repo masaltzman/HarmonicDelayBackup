@@ -16,25 +16,27 @@ public:
        @param maxDelaySeconds   maximum delay in seconds (already multiplied by oversample factor)
        @param rampTimeSeconds   real-world seconds over which to glide playback rate
     */
-    TapeDelayBuffer (int numChannels,
-                     float maxDelaySeconds,
-                     double rampTimeSeconds = 0.005)
-        : buffer_(nullptr),
-          numChannels_(numChannels),
-          maxDelaySeconds_(maxDelaySeconds),
-          rampTimeSeconds_(rampTimeSeconds),
-          sampleRateHz_(0.0),
-          writeHead_(0),
-          readHead_(0.0f),
-          targetDelaySamples_(0.0f),
-          rateSmoother_(1.0f),
-          mix_(0.5f),           // default 50/50 wet/dry mix
-          feedback_(0.0f),      // default no feedback
-          anchorPending_(false)
+    TapeDelayBuffer (size_t numChannels,
+        float maxDelaySeconds,
+        double rampTimeSeconds = 0.005)
+        : buffer_ (nullptr),
+          numChannels_ (numChannels),
+          maxDelaySeconds_ (maxDelaySeconds),
+          rampTimeSeconds_ (rampTimeSeconds),
+          sampleRateHz_ (0.0),
+          writeHead_ (0),
+          readHead_ (0.0f),
+          targetDelaySamples_ (0.0f),
+          rateSmoother_ (1.0f),
+          mix_ (0.5f), // default 50/50 wet/dry mix
+          feedback_ (0.0f), // default no feedback
+          anchorPending_ (false)
     {
-        DBG ("TapeDelayBuffer constructor: maxDelaySeconds=" << maxDelaySeconds_ 
-             << " rampTimeSeconds=" << rampTimeSeconds_);
+        DBG ("TapeDelayBuffer constructor: maxDelaySeconds=" << maxDelaySeconds_
+                                                             << " rampTimeSeconds=" << rampTimeSeconds_);
     }
+
+    size_t getNumChannels() const { return numChannels_; }
 
     /**
        Call once you know the true sample rate (e.g. hostRate * oversampleFactor).
@@ -45,7 +47,7 @@ public:
         sampleRateHz_ = sampleRateHz;
         auto numSamples = std::max<size_t> (1, size_t (maxDelaySeconds_ * sampleRateHz_));
         buffer_ = std::make_unique<juce::AudioBuffer<float>> (numChannels_,
-                                                              static_cast<int> (numSamples));
+            static_cast<int> (numSamples));
         rateSmoother_.reset (sampleRateHz_, rampTimeSeconds_);
         DBG ("TapeDelayBuffer prepare: buffer size=" << buffer_->getNumSamples());
     }
@@ -60,15 +62,51 @@ public:
         targetDelaySamples_ = 0.0f;
         rateSmoother_.reset (sampleRateHz_, rampTimeSeconds_);
     }
+    // for N channels, you could take float* const inCh[] and float* const outCh[]
+    void processFrame (const float* const* inCh, float* const* outCh)
+    {
+        // 1) per-channel read/mix/write at current head-positions
+        for (int ch = 0; ch < numChannels_; ++ch)
+        {
+            // linear-interpolate from buffer_ using readHead_
+            float delayed = readInterpolatedSample (ch);
 
-    /** Process one sample: apply delay with feedback & mix. */
-    inline float processSample (int channel, float inSample)
+            // wet/dry mix
+            float dry = inCh[ch][0];
+            outCh[ch][0] = dry * (1.0f - mix_)
+                           + delayed * (mix_);
+
+            // write new sample + feedback
+            buffer_->setSample (ch, writeHead_, dry + feedback_ * delayed);
+        }
+
+        // 2) advance heads exactly once
+        if (++writeHead_ >= buffer_->getNumSamples())
+            writeHead_ = 0;
+
+        float rate = rateSmoother_.getNextValue();
+        readHead_ += rate;
+        const float bufSize = (float) buffer_->getNumSamples();
+        if (readHead_ >= bufSize)
+            readHead_ -= bufSize;
+        else if (readHead_ < 0.0f)
+            readHead_ += bufSize;
+
+        // 3) anchoring logic as before…
+        if (anchorPending_ && std::abs (measureDelay() - targetDelaySamples_) < 0.5f)
+        {
+            setDelayInSamples (targetDelaySamples_);
+            rateSmoother_.setCurrentAndTargetValue (1.0f);
+            anchorPending_ = false;
+        }
+    }
+
+    inline float readInterpolatedSample (int channel)
     {
         jassert (buffer_);
         jassert (channel >= 0 && channel < buffer_->getNumChannels());
         const size_t bufferSize = buffer_->getNumSamples();
-
-        // --- read delayed sample ---
+         // --- read delayed sample ---
         float readFloor = std::floor (readHead_);
         int idx0 = static_cast<int> (readFloor) % static_cast<int> (bufferSize);
         int idx1 = (idx0 + 1) % static_cast<int> (bufferSize);
@@ -76,36 +114,7 @@ public:
         float s0 = buffer_->getSample (channel, idx0);
         float s1 = buffer_->getSample (channel, idx1);
         float delayed = s0 + frac * (s1 - s0);
-
-        // --- compute wet/dry mix ---
-        float wet  = delayed;
-        float dry  = inSample;
-        float out  = dry * (1.0f - mix_) + wet * mix_;
-
-        // --- write input + feedback into buffer ---
-        float toWrite = inSample + feedback_ * delayed;
-        buffer_->setSample (channel, writeHead_, toWrite);
-        if (++writeHead_ >= bufferSize)
-            writeHead_ = 0;
-
-        // --- advance read head with rate smoothing ---
-        float rate = rateSmoother_.getNextValue();
-        readHead_ += rate;
-        if (readHead_ >= static_cast<float> (bufferSize))
-            readHead_ -= static_cast<float> (bufferSize);
-        else if (readHead_ < 0.0f)
-            readHead_ += static_cast<float> (bufferSize);
-
-        // --- re-anchor if close to target ---
-        if (anchorPending_
-            && std::abs (measureDelay() - targetDelaySamples_) < 0.5f)
-        {
-            setDelayInSamples (targetDelaySamples_);
-            rateSmoother_.setCurrentAndTargetValue (1.0f);
-            anchorPending_ = false;
-        }
-
-        return out;
+        return delayed;
     }
 
     /** Set fraction [0..1] of wet/dry mix. */
@@ -156,7 +165,7 @@ public:
 
 private:
     std::unique_ptr<juce::AudioBuffer<float>> buffer_;
-    int numChannels_;
+    size_t numChannels_;
     float maxDelaySeconds_;
     double rampTimeSeconds_;
     double sampleRateHz_;
