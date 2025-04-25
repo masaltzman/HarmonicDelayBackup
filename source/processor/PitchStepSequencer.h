@@ -46,6 +46,8 @@ public:
         steps_ = newSteps;
     }
 
+    auto getSteps() const { return steps_; }    
+
     int getCurrentStep() const { return lastStep_; }
 
     // Get the value at a specified step index

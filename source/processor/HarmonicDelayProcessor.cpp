@@ -17,7 +17,7 @@ HarmonicDelayProcessor::HarmonicDelayProcessor()
 {
     // Initialize with nullptr buffer
     delayUnitSource.set (nullptr);
-    bufferSource.set (nullptr);
+    // bufferSource.set (nullptr);
 
     // Initialize step sequencer
     pendingSteps.fill (0.0f);
@@ -27,7 +27,7 @@ HarmonicDelayProcessor::HarmonicDelayProcessor()
 HarmonicDelayProcessor::~HarmonicDelayProcessor()
 {
     delayUnitSource.cleanse();
-    bufferSource.cleanse();
+    // bufferSource.cleanse();
 }
 
 double HarmonicDelayProcessor::getTailLengthSeconds() const
@@ -85,16 +85,16 @@ void HarmonicDelayProcessor::prepareToPlay (double sampleRate, int expectedSampl
     delayUnitSource.cleanse();
 
     // Create and prepare new buffer
-    auto newBuffer2 = std::make_unique<TapeDelayBuffer> (2, Params::maxDelaySeconds, 4);
-    newBuffer2->prepare (sampleRate);
-    // newBuffer2->setTargetDelay (calculateDelayTimeSeconds (getPlayHead()));
-    newBuffer2->setTargetDelay (1.0f);
-    newBuffer2->setMix (0.5f);
-    newBuffer2->setFeedback (0.7f);
+    // auto newBuffer2 = std::make_unique<TapeDelayBuffer> (2, Params::maxDelaySeconds, 4);
+    // newBuffer2->prepare (sampleRate);
+    // // newBuffer2->setTargetDelay (calculateDelayTimeSeconds (getPlayHead()));
+    // newBuffer2->setTargetDelay (1.0f);
+    // newBuffer2->setMix (0.5f);
+    // newBuffer2->setFeedback (0.7f);
 
     // Update the source and clean old buffers
-    bufferSource.set (std::move (newBuffer2));
-    bufferSource.cleanse();
+    // bufferSource.set (std::move (newBuffer2));
+    // bufferSource.cleanse();
 }
 
 void HarmonicDelayProcessor::releaseResources()
@@ -285,19 +285,25 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     float wetDry = wetDryParam != nullptr ? wetDryParam->load() : defaultWetDry;
 
     float delayTime = calculateDelayTimeSeconds (jucePlayHead);
+    delayTime = calculatePitchModifiedDelay (delayTime);
+    constexpr float delayTimeEpsilon = 1e-5f;
+    if (std::abs(delayTime - currentDelayTime_) > delayTimeEpsilon)
+    {
+        currentDelayTime_ = delayTime;
+        delayUnit->setTargetDelay (delayTime);
+    }
 
     // --- Pass processing to the dedicated unit ---
     delayUnit->setFeedback (feedback);
     delayUnit->setMix (wetDry);
-    delayUnit->setTargetDelay (delayTime);
     delayUnit->processBlock (buffer);
 
-    auto bufferUnit = bufferSource.get();
-    if (!bufferUnit)
-    {
-        DBG ("processBlock: bufferUnit is null!");
-        return; // Early return if buffer not initialized
-    }
+    // auto bufferUnit = bufferSource.get();
+    // if (!bufferUnit)
+    // {
+    //     DBG ("processBlock: bufferUnit is null!");
+    //     return; // Early return if buffer not initialized
+    // }
 
     // bufferUnit->setTargetDelay (delayTime);
     // bufferUnit->setMix (wetDry);

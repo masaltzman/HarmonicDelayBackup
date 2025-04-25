@@ -18,7 +18,7 @@ public:
     */
     TapeDelayBuffer (size_t numChannels,
         float maxDelaySeconds,
-        double rampTimeSeconds = 0.005)
+        double rampTimeSeconds = 0.0025)
         : buffer_ (nullptr),
           numChannels_ (numChannels),
           maxDelaySeconds_ (maxDelaySeconds),
@@ -95,6 +95,7 @@ public:
         // 3) anchoring logic as before…
         if (anchorPending_ && std::abs (measureDelay() - targetDelaySamples_) < 0.5f)
         {
+            DBG ("anchoring: " << targetDelaySamples_);
             setDelayInSamples (targetDelaySamples_);
             rateSmoother_.setCurrentAndTargetValue (1.0f);
             anchorPending_ = false;
@@ -141,6 +142,7 @@ public:
                               ? (currentGap / newDelaySamples)
                               : 1.0f;
         rateSmoother_.setTargetValue (bendRatio);
+        DBG ("setTargetDelay: " << newDelaySamples << " bendRatio: " << bendRatio);
     }
 
     /** Force an exact delay gap (kills any drift). */

@@ -98,8 +98,10 @@ private:
     std::array<float, 16> pendingSteps {};
     std::atomic<bool> stepsNeedUpdate { false };
 
+    float currentDelayTime_ = 0.0f;
+
     Snapshot::Source<OversampledTapeDelay> delayUnitSource;
-    Snapshot::Source<TapeDelayBuffer> bufferSource;
+    // Snapshot::Source<TapeDelayBuffer> bufferSource;
 
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HarmonicDelayProcessor)

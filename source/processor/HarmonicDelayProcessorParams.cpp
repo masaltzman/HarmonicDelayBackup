@@ -130,6 +130,24 @@ void HarmonicDelayProcessor::changeProgramName (int index, const juce::String& n
 void HarmonicDelayProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
+
+    // Create a ValueTree to store the delay steps
+    juce::ValueTree stepsTree("delaySteps");
+    
+    // Add each step as a child element with its value
+    int stepIndex = 0;
+    for (auto value : pitchStepSequencer_.getSteps())
+    {
+        juce::ValueTree stepTree("step");
+        stepTree.setProperty("index", stepIndex++, nullptr);
+        stepTree.setProperty("value", value, nullptr);
+        stepsTree.addChild(stepTree, -1, nullptr);
+    }
+    
+    // Add the steps tree to the state
+    state.addChild(stepsTree, -1, nullptr);
+    
+    DBG ("state: " << state.toXmlString());
     std::unique_ptr<juce::XmlElement> xml (state.createXml());
     copyXmlToBinary (*xml, destData);
 }
@@ -138,5 +156,32 @@ void HarmonicDelayProcessor::setStateInformation (const void* data, int sizeInBy
 {
     std::unique_ptr<juce::XmlElement> xmlState (getXmlFromBinary (data, sizeInBytes));
     if (xmlState != nullptr)
-        apvts.replaceState (juce::ValueTree::fromXml (*xmlState));
+    {
+        juce::ValueTree state = juce::ValueTree::fromXml (*xmlState);
+        
+        // Find the delaySteps child tree
+        juce::ValueTree stepsTree = state.getChildWithName("delaySteps");
+        if (stepsTree.isValid())
+        {
+            std::array<float, 16> steps{};
+            
+            // Iterate through step children and extract values
+            for (int i = 0; i < stepsTree.getNumChildren(); ++i)
+            {
+                juce::ValueTree stepTree = stepsTree.getChild(i);
+                int index = stepTree["index"];
+                float value = stepTree["value"];
+                
+                if (index >= 0 && index < 16)
+                {
+                    steps[index] = value;
+                    DBG("step " << index << ": " << value);
+                }
+            }
+            
+            pitchStepSequencer_.setSteps(steps);
+        }
+        
+        apvts.replaceState(state);
+    }
 }
