@@ -143,11 +143,11 @@ void HarmonicDelayProcessor::getStateInformation (juce::MemoryBlock& destData)
         stepTree.setProperty("value", value, nullptr);
         stepsTree.addChild(stepTree, -1, nullptr);
     }
-    
     // Add the steps tree to the state
+    state.removeChild(state.getChildWithName("delaySteps"), nullptr);
     state.addChild(stepsTree, -1, nullptr);
     
-    DBG ("state: " << state.toXmlString());
+    DBG ("SAVED state: " << state.toXmlString());
     std::unique_ptr<juce::XmlElement> xml (state.createXml());
     copyXmlToBinary (*xml, destData);
 }
@@ -180,8 +180,12 @@ void HarmonicDelayProcessor::setStateInformation (const void* data, int sizeInBy
             }
             
             pitchStepSequencer_.setSteps(steps);
+            
+            // Signal that the steps have been restored
+            pitchStepsRestored_.store(true);
         }
-        
+        DBG ("RESTORED state: " << state.toXmlString());
+        state.removeChild(state.getChildWithName("delaySteps"), nullptr);
         apvts.replaceState(state);
     }
 }

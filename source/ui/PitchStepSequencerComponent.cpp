@@ -132,6 +132,32 @@ void PitchStepSequencerComponent::timerCallback()
             sequencerLEDs[currentStep_]->setState(true);
         }
     }
+    
+    // Check if steps need to be restored in the UI
+    if (auto* editor = findParentComponentOfClass<juce::AudioProcessorEditor>())
+    {
+        if (auto* processor = dynamic_cast<HarmonicDelayProcessor*>(editor->getAudioProcessor()))
+        {
+            if (processor->isPitchStepsRestored())
+            {
+                // Get the steps from the provider
+                auto stepsProvider = pluginContext_.getStepsProvider();
+                auto steps = stepsProvider();
+                
+                // Update each pitch step box
+                for (size_t i = 0; i < steps.size() && i < pitchStepBoxes.size(); ++i)
+                {
+                    // Convert pitch value to combobox index (pitch range is -12 to 12, index range is 0 to 24)
+                    int index = static_cast<int>(steps[i]) + 12;
+                    pitchStepBoxes[i]->setSelectedItemIndex(index);
+                    DBG ("step " << i << ": " << steps[i] << " index: " << index);
+                }
+                
+                // Clear the flag
+                processor->clearPitchStepsRestored();
+            }
+        }
+    }
 }
 
 void PitchStepSequencerComponent::updateStepValue(size_t index, float value)

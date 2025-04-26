@@ -31,6 +31,14 @@ public:
             });
     }
 
+    void setSelectedItemIndex(int index)
+    {
+        if (index >= 0 && index < items.size())
+        {
+            label.setText(items[index], juce::dontSendNotification);
+        }
+    }
+
     void resized() override
     {
         label.setBounds (getLocalBounds());

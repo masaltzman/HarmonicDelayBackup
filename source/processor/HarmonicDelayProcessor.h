@@ -80,6 +80,10 @@ public:
     void setInternalSequencerBpm (double bpm) { pitchStepSequencer_.setInternalBpm (bpm); }
     double getInternalSequencerBpm() const { return pitchStepSequencer_.getInternalBpm(); }
     int getSequencerCurrentStep() const { return pitchStepSequencer_.getCurrentStep(); }
+    
+    // Methods for steps restoration
+    bool isPitchStepsRestored() const { return pitchStepsRestored_.load(); }
+    void clearPitchStepsRestored() { pitchStepsRestored_.store(false); }
 
 private:
     // Helper methods
@@ -97,6 +101,7 @@ private:
     PitchStepSequencer pitchStepSequencer_;
     std::array<float, 16> pendingSteps {};
     std::atomic<bool> stepsNeedUpdate { false };
+    std::atomic<bool> pitchStepsRestored_ { false };
 
     float currentDelayTime_ = 0.0f;
 

@@ -13,7 +13,9 @@ HarmonicDelayProcessor::HarmonicDelayProcessor()
               .withInput ("Input", juce::AudioChannelSet::stereo(), true)
               .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "Parameters", createParameterLayout()),
-      pluginContext (apvts, [this]() { return pitchStepSequencer_.getCurrentStep(); })
+      pluginContext (apvts, 
+                    [this]() { return pitchStepSequencer_.getCurrentStep(); }, 
+                    [this]() { return pitchStepSequencer_.getSteps(); })
 {
     // Initialize with nullptr buffer
     delayUnitSource.set (nullptr);
