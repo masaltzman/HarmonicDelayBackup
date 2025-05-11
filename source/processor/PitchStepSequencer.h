@@ -42,8 +42,11 @@ public:
 
     void setSteps (const std::array<float, 16>& newSteps)
     {
-        OSLog ("Setting steps: " + std::to_string (newSteps[0]));
         steps_ = newSteps;
+        for (int i = 0; i < 16; i++)
+        {
+            DBG ("AFTER SETTING STEPS:step " << i << ": " << steps_[i]);
+        }
     }
 
     auto getSteps() const { return steps_; }    

@@ -175,7 +175,7 @@ void HarmonicDelayProcessor::setStateInformation (const void* data, int sizeInBy
                 if (index >= 0 && index < 16)
                 {
                     steps[index] = value;
-                    DBG("step " << index << ": " << value);
+                    DBG("setStateInfo step " << index << ": " << value);
                 }
             }
             

@@ -220,6 +220,9 @@ void HarmonicDelayProcessor::setStepValueFromUI (int index, float value)
     OSLog ("Setting step value from UI: " + std::to_string (index) + " = " + std::to_string (value));
     if (index >= 0 && index < static_cast<int> (pendingSteps.size()))
     {
+        // Get the current steps from the sequencer before modifying
+        pendingSteps = pitchStepSequencer_.getSteps();
+        // Now update only the specific step
         pendingSteps[static_cast<size_t> (index)] = value;
         stepsNeedUpdate.store (true);
     }
