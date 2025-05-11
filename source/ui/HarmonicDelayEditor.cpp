@@ -1,6 +1,8 @@
 #include "HarmonicDelayEditor.h"
 
 #include "../params/Params.h"
+// Ensure juce_gui_basics is available for Font, Justification, Colours, either here or in HarmonicDelayEditor.h
+// Assuming HarmonicDelayEditor.h correctly includes <juce_gui_basics/juce_gui_basics.h>
 
 //==============================================================================
 HarmonicDelayEditor::HarmonicDelayEditor(HarmonicDelayProcessor& p, PluginContext& pluginContext)
@@ -92,6 +94,14 @@ HarmonicDelayEditor::HarmonicDelayEditor(HarmonicDelayProcessor& p, PluginContex
     //     inspector->setVisible(true);
     // };
 
+    // Initialize the build date time label
+    buildDateTimeLabel_ = std::make_unique<juce::Label>("BuildDateTimeLabel",
+                                                         HarmonicDelayProcessor::getBuildDateTimeString());
+    buildDateTimeLabel_->setFont(juce::Font(10.0f));
+    buildDateTimeLabel_->setJustificationType(juce::Justification::topRight);
+    buildDateTimeLabel_->setColour(juce::Label::textColourId, juce::Colours::grey);
+    addAndMakeVisible(buildDateTimeLabel_.get());
+
     // Set the editor size
     setSize(700, 700);
 }
@@ -152,4 +162,9 @@ void HarmonicDelayEditor::resized()
 
     // Place the inspect button at the bottom right
     // inspectButton.setBounds(getWidth() - 120, getHeight() - 40, 100, 30);
+
+    // Position the build date time label in the top right corner of the editor window
+    int labelHeight = 15;
+    int labelWidth = 180; // Adjust width as needed for the string
+    buildDateTimeLabel_->setBounds(getWidth() - labelWidth - 5, 5, labelWidth, labelHeight); // 5px padding from true top-right edge
 }

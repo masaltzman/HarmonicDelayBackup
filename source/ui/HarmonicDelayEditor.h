@@ -1,5 +1,7 @@
 #pragma once
 
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_gui_basics/juce_gui_basics.h>
 #include "../processor/HarmonicDelayProcessor.h"
 #include "../processor/PluginContext.h"
 // #include "BinaryData.h"
@@ -8,7 +10,12 @@
 #include "InternalClockComponent.h"
 #include "DelayTimeComponent.h"
 #include "PitchOffsetComponent.h"
-#include <juce_gui_basics/juce_gui_basics.h>
+
+// Forward declare components if their headers are large or to break cycles
+class DelayTimeComponent;
+class PitchOffsetComponent;
+class PitchStepSequencerComponent;
+class InternalClockComponent;
 
 //==============================================================================
 class HarmonicDelayEditor : public juce::AudioProcessorEditor
@@ -55,6 +62,8 @@ private:
     // Debug inspector
     // std::unique_ptr<melatonin::Inspector> inspector;
     juce::TextButton inspectButton { "Inspect the UI" };
+
+    std::unique_ptr<juce::Label> buildDateTimeLabel_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HarmonicDelayEditor)
 };

@@ -5,6 +5,7 @@
 #include "OversampledTapeDelay.h"
 #include "PitchStepSequencer.h"
 
+#include <juce_core/juce_core.h>
 #include <cmath>
 
 
@@ -323,4 +324,10 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     //     }
     //     // DBG ("processBlock: bufferUnit processed channel " + std::to_string (channel) + " last sample:" + std::to_string (channelData[buffer.getNumSamples() - 1]));
     // }
+}
+
+// Static method implementation for build date/time
+juce::String HarmonicDelayProcessor::getBuildDateTimeString()
+{
+    return juce::String(__DATE__) + " " + juce::String(__TIME__);
 }

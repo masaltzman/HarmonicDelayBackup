@@ -10,6 +10,7 @@
 #include <Snapshots.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
+#include <juce_core/juce_core.h>
 
 // Forward declarations
 class OversampledTapeDelay;
@@ -84,6 +85,9 @@ public:
     // Methods for steps restoration
     bool isPitchStepsRestored() const { return pitchStepsRestored_.load(); }
     void clearPitchStepsRestored() { pitchStepsRestored_.store(false); }
+
+    // New static method for build date/time
+    static juce::String getBuildDateTimeString();
 
 private:
     // Helper methods
