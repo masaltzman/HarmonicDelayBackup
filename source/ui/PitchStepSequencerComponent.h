@@ -38,6 +38,9 @@ public:
     // Method to update step value in processor
     void updateStepValue(size_t index, float value);
 
+    // New method to update UI from processor state
+    void updateUIFromProcessorState();
+
 private:
     // Timer callback to update the LEDs
     void timerCallback() override;

@@ -82,11 +82,7 @@ public:
     double getInternalSequencerBpm() const { return pitchStepSequencer_.getInternalBpm(); }
     int getSequencerCurrentStep() const { return pitchStepSequencer_.getCurrentStep(); }
     
-    // Methods for steps restoration
-    bool isPitchStepsRestored() const { return pitchStepsRestored_.load(); }
-    void clearPitchStepsRestored() { pitchStepsRestored_.store(false); }
-
-    // New static method for build date/time
+    // Method to get build date and time
     static juce::String getBuildDateTimeString();
 
 private:
@@ -105,13 +101,11 @@ private:
     PitchStepSequencer pitchStepSequencer_;
     std::array<float, 16> pendingSteps {};
     std::atomic<bool> stepsNeedUpdate { false };
-    std::atomic<bool> pitchStepsRestored_ { false };
 
     float currentDelayTime_ = 0.0f;
 
     Snapshot::Source<OversampledTapeDelay> delayUnitSource;
     // Snapshot::Source<TapeDelayBuffer> bufferSource;
-
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HarmonicDelayProcessor)
 };

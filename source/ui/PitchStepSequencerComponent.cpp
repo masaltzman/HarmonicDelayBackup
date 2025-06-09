@@ -98,6 +98,8 @@ PitchStepSequencerComponent::PitchStepSequencerComponent(PluginContext& pluginCo
     stepDurationAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
         pluginContext_.getAPVTS(), Params::stepDurationID, *stepDurationBox);
     
+    updateUIFromProcessorState(); // Initialize UI with current processor state
+
     // Start the timer to update the LED display at approximately 15 fps
     startTimerHz(15);
 }
@@ -108,10 +110,43 @@ PitchStepSequencerComponent::~PitchStepSequencerComponent()
     stopTimer();
 }
 
+void PitchStepSequencerComponent::updateUIFromProcessorState()
+{
+    // Get the steps from the provider
+    auto stepsProvider = pluginContext_.getStepsProvider();
+    if (!stepsProvider) 
+    {
+        DBG("PitchStepSequencerComponent::updateUIFromProcessorState - stepsProvider is null");
+        return; 
+    }
+
+    auto steps = stepsProvider();
+    
+    // Update each pitch step box
+    for (size_t i = 0; i < steps.size() && i < pitchStepBoxes.size(); ++i)
+    {
+        // Convert pitch value to combobox index (pitch range is -12 to 12, index range is 0 to 24)
+        // Pitch value 0.0f corresponds to index 12.
+        int comboBoxIndex = static_cast<int>(std::round(steps[i])) + 12; 
+        
+        if (pitchStepBoxes[i])
+        {
+            // setSelectedItemIndex expects 0-based index.
+            pitchStepBoxes[i]->setSelectedItemIndex(comboBoxIndex);
+            DBG ("Restoring UI step " << i << ": value " << steps[i] << " -> comboBoxIndex: " << comboBoxIndex);
+        }
+    }
+}
+
 void PitchStepSequencerComponent::timerCallback()
 {
     // Get the current step from the provider
     auto currentStepProvider = pluginContext_.getCurrentStepProvider();
+    if (!currentStepProvider) 
+    {
+        // DBG("PitchStepSequencerComponent::timerCallback - currentStepProvider is null"); // Optional: for debugging
+        return; 
+    }
     int step = currentStepProvider();
     
     // Only update the LEDs if the step has changed
@@ -120,7 +155,8 @@ void PitchStepSequencerComponent::timerCallback()
         // Turn off the previous active LED if valid
         if (currentStep_ >= 0 && currentStep_ < static_cast<int>(sequencerLEDs.size()))
         {
-            sequencerLEDs[currentStep_]->setState(false);
+            if (sequencerLEDs[currentStep_])
+                sequencerLEDs[currentStep_]->setState(false);
         }
         
         // Update the current step
@@ -129,33 +165,8 @@ void PitchStepSequencerComponent::timerCallback()
         // Turn on the current active LED if valid
         if (currentStep_ >= 0 && currentStep_ < static_cast<int>(sequencerLEDs.size()))
         {
-            sequencerLEDs[currentStep_]->setState(true);
-        }
-    }
-    
-    // Check if steps need to be restored in the UI
-    if (auto* editor = findParentComponentOfClass<juce::AudioProcessorEditor>())
-    {
-        if (auto* processor = dynamic_cast<HarmonicDelayProcessor*>(editor->getAudioProcessor()))
-        {
-            if (processor->isPitchStepsRestored())
-            {
-                // Get the steps from the provider
-                auto stepsProvider = pluginContext_.getStepsProvider();
-                auto steps = stepsProvider();
-                
-                // Update each pitch step box
-                for (size_t i = 0; i < steps.size() && i < pitchStepBoxes.size(); ++i)
-                {
-                    // Convert pitch value to combobox index (pitch range is -12 to 12, index range is 0 to 24)
-                    int index = static_cast<int>(steps[i]) + 12;
-                    pitchStepBoxes[i]->setSelectedItemIndex(index);
-                    DBG ("step " << i << ": " << steps[i] << " index: " << index);
-                }
-                
-                // Clear the flag
-                processor->clearPitchStepsRestored();
-            }
+            if (sequencerLEDs[currentStep_])
+                sequencerLEDs[currentStep_]->setState(true);
         }
     }
 }

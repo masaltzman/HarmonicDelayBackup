@@ -303,27 +303,6 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     delayUnit->setFeedback (feedback);
     delayUnit->setMix (wetDry);
     delayUnit->processBlock (buffer);
-
-    // auto bufferUnit = bufferSource.get();
-    // if (!bufferUnit)
-    // {
-    //     DBG ("processBlock: bufferUnit is null!");
-    //     return; // Early return if buffer not initialized
-    // }
-
-    // bufferUnit->setTargetDelay (delayTime);
-    // bufferUnit->setMix (wetDry);
-    // bufferUnit->setFeedback (feedback);
-    // for (int channel = 0; channel < totalNumOutputChannels; ++channel)
-    // {
-    //     auto* channelData = buffer.getWritePointer (channel);
-    //     for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
-    //     {
-    //         float inputSample = channelData[sample];
-    //         channelData[sample] = bufferUnit->processSample (channel, inputSample);
-    //     }
-    //     // DBG ("processBlock: bufferUnit processed channel " + std::to_string (channel) + " last sample:" + std::to_string (channelData[buffer.getNumSamples() - 1]));
-    // }
 }
 
 // Static method implementation for build date/time

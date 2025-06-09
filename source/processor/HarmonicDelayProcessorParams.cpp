@@ -182,7 +182,7 @@ void HarmonicDelayProcessor::setStateInformation (const void* data, int sizeInBy
             pitchStepSequencer_.setSteps(steps);
             
             // Signal that the steps have been restored
-            pitchStepsRestored_.store(true);
+            // pitchStepsRestored_.store(true);
         }
         DBG ("RESTORED state: " << state.toXmlString());
         state.removeChild(state.getChildWithName("delaySteps"), nullptr);
