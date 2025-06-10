@@ -1,4 +1,6 @@
+#pragma once
 #include "TapeDelayBuffer.h"
+
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_dsp/juce_dsp.h>
 
@@ -63,12 +65,6 @@ public:
 
         // 3) downsample
         oversampler_.processSamplesDown (block);
-        for (size_t ch = 0; ch < block.getNumChannels(); ++ch)
-            for (size_t i = 0; i < block.getNumSamples(); ++i)
-            {
-                float output = block.getChannelPointer (ch)[i];
-                // DBG ("output: " << output);
-            }
     }
 
     void setTargetDelay (float delaySeconds)
@@ -80,6 +76,12 @@ public:
     void setDelayInSamples (float delaySamples)
     {
         tape_.setDelayInSamples (delaySamples);
+    }
+
+    void resetToDelay (float delaySeconds)
+    {
+        float delaySamplesOS = static_cast<float> (delaySeconds * sampleRateHz_ * static_cast<double> (oversampler_.getOversamplingFactor()));
+        tape_.resetToDelay (delaySamplesOS);
     }
 
     void setMix (float mix)
@@ -95,6 +97,16 @@ public:
     float measureDelay() const
     {
         return tape_.measureDelay() / static_cast<float> (oversampler_.getOversamplingFactor());
+    }
+
+    bool isRampComplete() const
+    {
+        return tape_.isRampComplete();
+    }
+
+    float getRMS() const
+    {
+        return tape_.getRMS();
     }
 
 private:

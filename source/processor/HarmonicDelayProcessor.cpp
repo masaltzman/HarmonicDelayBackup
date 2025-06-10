@@ -1,25 +1,25 @@
 #include "HarmonicDelayProcessor.h"
 #include "../params/Params.h"
+#include "../ui/HarmonicDelayEditor.h"
 #include "../utils/BeatDivisionCalculator.h"
 #include "../utils/OSLog.h"
-#include "OversampledTapeDelay.h"
 #include "PitchStepSequencer.h"
 
-#include <juce_core/juce_core.h>
 #include <cmath>
+#include <juce_core/juce_core.h>
 
+// VERY IMPORTANT: some of the code for the JUCE AudioProcessor is in the HarmonicDelayProcessorParams.cpp file
+// DO NOT DUPLICATE CODE THAT IS ALREADY IN HarmonicDelayProcessorParams.cpp
 
 HarmonicDelayProcessor::HarmonicDelayProcessor()
     : AudioProcessor (BusesProperties()
               .withInput ("Input", juce::AudioChannelSet::stereo(), true)
               .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "Parameters", createParameterLayout()),
-      pluginContext (apvts, 
-                    [this]() { return pitchStepSequencer_.getCurrentStep(); }, 
-                    [this]() { return pitchStepSequencer_.getSteps(); })
+      pluginContext (apvts, [this]() { return pitchStepSequencer_.getCurrentStep(); }, [this]() { return pitchStepSequencer_.getSteps(); })
 {
     // Initialize with nullptr buffer
-    delayUnitSource.set (nullptr);
+    // delayUnitSource.set (nullptr);
     // bufferSource.set (nullptr);
 
     // Initialize step sequencer
@@ -29,8 +29,58 @@ HarmonicDelayProcessor::HarmonicDelayProcessor()
 
 HarmonicDelayProcessor::~HarmonicDelayProcessor()
 {
-    delayUnitSource.cleanse();
+    // delayUnitSource.cleanse();
     // bufferSource.cleanse();
+}
+
+const juce::String HarmonicDelayProcessor::getName() const
+{
+    return JucePlugin_Name;
+}
+
+bool HarmonicDelayProcessor::acceptsMidi() const
+{
+#if JucePlugin_WantsMidiInput
+    return true;
+#else
+    return false;
+#endif
+}
+
+bool HarmonicDelayProcessor::producesMidi() const
+{
+#if JucePlugin_ProducesMidiOutput
+    return true;
+#else
+    return false;
+#endif
+}
+
+bool HarmonicDelayProcessor::isMidiEffect() const
+{
+#if JucePlugin_IsMidiEffect
+    return true;
+#else
+    return false;
+#endif
+}
+
+//==============================================================================
+bool HarmonicDelayProcessor::hasEditor() const
+{
+    return true; // (change this to false if you choose to not supply an editor)
+}
+
+juce::AudioProcessorEditor* HarmonicDelayProcessor::createEditor()
+{
+    return new HarmonicDelayEditor (*this, pluginContext);
+}
+
+//==============================================================================
+// This creates new instances of the plugin..
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
+{
+    return new HarmonicDelayProcessor();
 }
 
 double HarmonicDelayProcessor::getTailLengthSeconds() const
@@ -79,32 +129,25 @@ void HarmonicDelayProcessor::prepareToPlay (double sampleRate, int expectedSampl
     spec.numChannels = 2; // Stereo for now
 
     // Create and prepare new delay buffer
-    auto newBuffer = std::make_unique<OversampledTapeDelay> (2, Params::maxDelaySeconds, 4);
-    newBuffer->prepare (spec);
-    newBuffer->setTargetDelay (calculateDelayTimeSeconds (getPlayHead()));
+    // auto newBuffer = std::make_unique<OversampledTapeDelay> (2, Params::maxDelaySeconds, 4);
+    // newBuffer->prepare (spec);
+    // newBuffer->setTargetDelay (calculateDelayTimeSeconds (getPlayHead()));
 
     // Update the source and clean old buffers
-    delayUnitSource.set (std::move (newBuffer));
-    delayUnitSource.cleanse();
+    // delayUnitSource.set (std::move (newBuffer));
+    // delayUnitSource.cleanse();
+    delayVoiceManager_.prepare (spec, 16, Params::maxDelaySeconds, 4, 0.0025);
 
-    // Create and prepare new buffer
-    // auto newBuffer2 = std::make_unique<TapeDelayBuffer> (2, Params::maxDelaySeconds, 4);
-    // newBuffer2->prepare (sampleRate);
-    // // newBuffer2->setTargetDelay (calculateDelayTimeSeconds (getPlayHead()));
-    // newBuffer2->setTargetDelay (1.0f);
-    // newBuffer2->setMix (0.5f);
-    // newBuffer2->setFeedback (0.7f);
-
-    // Update the source and clean old buffers
-    // bufferSource.set (std::move (newBuffer2));
-    // bufferSource.cleanse();
+    // set initial delay time
+    delayVoiceManager_.onDelayTimeChange (calculateDelayTimeSeconds (getPlayHead()));
 }
 
 void HarmonicDelayProcessor::releaseResources()
 {
     // Set buffer to nullptr and clean up
-    delayUnitSource.set (nullptr);
-    delayUnitSource.cleanse();
+    // delayUnitSource.set (nullptr);
+    // delayUnitSource.cleanse();
+    delayVoiceManager_.releaseResources();
 }
 
 bool HarmonicDelayProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -141,11 +184,14 @@ BpmAndTimeSig HarmonicDelayProcessor::getBpmAndTimeSigFromPlayHead (juce::AudioP
             result.bpm = *info.getBpm();
 
         auto timeSignature = info.getTimeSignature();
-        double numerator = 4;
         if (timeSignature)
         {
             auto ts = *timeSignature;
             result.timeSigNum = ts.numerator;
+        }
+        else
+        {
+            result.timeSigNum = 4;
         }
     }
     return result;
@@ -271,12 +317,12 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
         buffer.clear (i, 0, buffer.getNumSamples());
 
     // Get the delay buffer snapshot
-    auto delayUnit = delayUnitSource.get();
-    if (!delayUnit)
-    {
-        DBG ("processBlock: delayUnit is null!");
-        return; // Early return if buffer not initialized
-    }
+    // Snapshot::ReadPtr<OversampledTapeDelay> delayUnit = delayUnitSource.get();
+    // if (!delayUnit)
+    // {
+    //     DBG ("processBlock: delayUnit is null!");
+    //     return; // Early return if buffer not initialized
+    // }
 
     auto jucePlayHead = getPlayHead();
 
@@ -293,20 +339,21 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     float delayTime = calculateDelayTimeSeconds (jucePlayHead);
     delayTime = calculatePitchModifiedDelay (delayTime);
     constexpr float delayTimeEpsilon = 1e-5f;
-    if (std::abs(delayTime - currentDelayTime_) > delayTimeEpsilon)
+    if (std::abs (delayTime - currentDelayTime_) > delayTimeEpsilon)
     {
         currentDelayTime_ = delayTime;
-        delayUnit->setTargetDelay (delayTime);
+        delayVoiceManager_.onDelayTimeChange (delayTime);
     }
 
     // --- Pass processing to the dedicated unit ---
-    delayUnit->setFeedback (feedback);
-    delayUnit->setMix (wetDry);
-    delayUnit->processBlock (buffer);
+    // delayUnit->setFeedback (feedback);
+    // delayUnit->setMix (wetDry);
+    // delayUnit->processBlock (buffer);
+    delayVoiceManager_.processBlock (buffer, feedback, wetDry);
 }
 
 // Static method implementation for build date/time
 juce::String HarmonicDelayProcessor::getBuildDateTimeString()
 {
-    return juce::String(__DATE__) + " " + juce::String(__TIME__);
+    return juce::String (__DATE__) + " " + juce::String (__TIME__);
 }

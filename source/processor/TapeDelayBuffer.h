@@ -50,6 +50,7 @@ public:
             static_cast<int> (numSamples));
         rateSmoother_.reset (sampleRateHz_, rampTimeSeconds_);
         DBG ("TapeDelayBuffer prepare: buffer size=" << buffer_->getNumSamples());
+        runningPower_.assign (numChannels_, 0.0f);
     }
 
     /** Zero buffer, heads, and restart glide at unity speed. */
@@ -66,22 +67,31 @@ public:
     void processFrame (const float* const* inCh, float* const* outCh)
     {
         // 1) per-channel read/mix/write at current head-positions
-        for (int ch = 0; ch < numChannels_; ++ch)
+        for (int ch = 0; ch < (int) numChannels_; ++ch)
         {
-            // linear-interpolate from buffer_ using readHead_
+            // 0) value that’s about to be overwritten
+            float oldSample = buffer_->getSample (ch, (int) writeHead_);
+            runningPower_[ch] -= oldSample * oldSample;
+
+            // 1) delayed read …
             float delayed = readInterpolatedSample (ch);
 
-            // wet/dry mix
+            // 2) wet/dry mix
             float dry = inCh[ch][0];
-            outCh[ch][0] = dry * (1.0f - mix_)
-                           + delayed * (mix_);
+            float wetSample = delayed * mix_;
+            float out = dry * (1.0f - mix_) + wetSample;
+            outCh[ch][0] = out;
 
-            // write new sample + feedback
-            buffer_->setSample (ch, writeHead_, dry + feedback_ * delayed);
+            // 3) write with feedback
+            float newSample = dry + feedback_ * delayed;
+            buffer_->setSample (ch, (int) writeHead_, newSample);
+
+            // 4) add new power contribution
+            runningPower_[ch] += newSample * newSample;
         }
 
         // 2) advance heads exactly once
-        if (++writeHead_ >= buffer_->getNumSamples())
+        if (++writeHead_ >= static_cast<size_t> (buffer_->getNumSamples()))
             writeHead_ = 0;
 
         float rate = rateSmoother_.getNextValue();
@@ -99,6 +109,7 @@ public:
             setDelayInSamples (targetDelaySamples_);
             rateSmoother_.setCurrentAndTargetValue (1.0f);
             anchorPending_ = false;
+            rampComplete_ = true;
         }
     }
 
@@ -142,7 +153,8 @@ public:
                               ? (currentGap / newDelaySamples)
                               : 1.0f;
         rateSmoother_.setTargetValue (bendRatio);
-        DBG ("setTargetDelay: " << newDelaySamples << " bendRatio: " << bendRatio);
+        DBG ("setTargetDelay: " << newDelaySamples << " bendRatio: " << bendRatio << " currentGap: " << currentGap
+        );
     }
 
     /** Force an exact delay gap (kills any drift). */
@@ -155,6 +167,13 @@ public:
         targetDelaySamples_ = delaySamples;
     }
 
+    void resetToDelay (float delaySeconds)
+    {
+        float delaySamples = static_cast<float> (delaySeconds * sampleRateHz_);
+        setDelayInSamples (delaySamples);
+        clear();
+    }
+
     /** How many samples currently separate write head from read head. */
     float measureDelay() const
     {
@@ -162,7 +181,28 @@ public:
         float diff = static_cast<float> (writeHead_) - readHead_;
         if (diff < 0.0f)
             diff += static_cast<float> (buffer_->getNumSamples());
+        DBG("measureDelay: " << diff);
         return diff;
+    }
+
+    bool isRampComplete() const
+    {
+        return rampComplete_;
+    }
+
+    /** Return current RMS level (linear) for a channel, or the max of all channels. */
+    float getRMS (int channel = -1) const
+    {
+        jassert (buffer_);
+        const float denom = (float) buffer_->getNumSamples();
+        if (channel >= 0)
+            return std::sqrt (std::max (runningPower_[channel] / denom, rmsEpsilon_));
+
+        // Combined – steal the loudest voice threshold style
+        float peakPower = 0.0f;
+        for (auto p : runningPower_)
+            peakPower = std::max (peakPower, p);
+        return std::sqrt (std::max (peakPower / denom, rmsEpsilon_));
     }
 
 private:
@@ -178,4 +218,8 @@ private:
     float mix_;
     float feedback_;
     bool anchorPending_;
+    bool rampComplete_;
+    // Add after rampComplete_ …
+    std::vector<float> runningPower_; // one per channel
+    float rmsEpsilon_ = 1.0e-12f; // avoid sqrt(0)
 };
