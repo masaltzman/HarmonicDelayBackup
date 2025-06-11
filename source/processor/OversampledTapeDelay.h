@@ -80,8 +80,9 @@ public:
 
     void resetToDelay (float delaySeconds)
     {
-        float delaySamplesOS = static_cast<float> (delaySeconds * sampleRateHz_ * static_cast<double> (oversampler_.getOversamplingFactor()));
-        tape_.resetToDelay (delaySamplesOS);
+        DBG ("OversampledTapeDelay::resetToDelay: " << delaySeconds);
+        // float delaySamplesOS = static_cast<float> (delaySeconds * sampleRateHz_ * static_cast<double> (oversampler_.getOversamplingFactor()));
+        tape_.resetToDelay (delaySeconds);
     }
 
     void setMix (float mix)
@@ -108,6 +109,9 @@ public:
     {
         return tape_.getRMS();
     }
+
+    void setRecordEnabled (bool shouldRecord) { tape_.setRecordEnabled (shouldRecord); }
+    bool isRecordEnabled() const { return tape_.isRecordEnabled(); }
 
 private:
     constexpr size_t getOversamplingExponent (size_t multiplier)

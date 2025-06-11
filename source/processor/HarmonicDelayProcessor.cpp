@@ -343,6 +343,7 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     {
         currentDelayTime_ = delayTime;
         delayVoiceManager_.onDelayTimeChange (delayTime);
+        DBG ("processBlock: delay " + std::to_string (delayTime) + " feedback " + std::to_string (feedback) + " wetDry " + std::to_string (wetDry));
     }
 
     // --- Pass processing to the dedicated unit ---

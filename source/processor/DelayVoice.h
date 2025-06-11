@@ -4,8 +4,8 @@
 #include <juce_dsp/juce_dsp.h>
 
 enum class VoiceState { Live,
-    PlaybackOnly,
-    Releasing,
+    Frozen,
+    FrozenReleasing,
     Free };
 
 struct DelayVoice
@@ -40,13 +40,16 @@ struct DelayVoice
         return delay.getRMS();
     }
 
+    void setRecordEnabled (bool shouldRecord) { delay.setRecordEnabled (shouldRecord); }
+    bool isRecordEnabled() const { return delay.isRecordEnabled(); }
+
     std::string getStateString() const
     {
         switch (state)
         {
             case VoiceState::Live: return "Live";
-            case VoiceState::PlaybackOnly: return "PlaybackOnly";
-            case VoiceState::Releasing: return "Releasing";
+            case VoiceState::Frozen: return "Frozen";
+            case VoiceState::FrozenReleasing: return "FrozenReleasing";
             case VoiceState::Free: return "Free";
             default: return "Unknown";
         }

@@ -6,7 +6,7 @@
 #include <memory>
 #include <vector>
 
-constexpr float releaseThresh = 0.001f;
+constexpr float releaseThresh = 0.0001f;
 constexpr float releaseStep = 0.01f;
 
 class DelayVoiceManager
@@ -47,7 +47,7 @@ public:
         float quietestRMS = 1.0f;
         for (auto& v : voices_)
         {
-            if (v->state == VoiceState::PlaybackOnly || v->state == VoiceState::Releasing)
+            if (v->state == VoiceState::Frozen || v->state == VoiceState::FrozenReleasing)
             {
                 float rms = v->delay.getRMS();
                 if (rms < quietestRMS)
@@ -65,7 +65,12 @@ public:
         auto* quietest = findQuietestPlayingVoice();
         if (quietest)
             quietest->state = VoiceState::Free;
-        DBG ("stealQuietestPlayingVoice: quietest " + std::to_string (quietest->id));
+        else
+        {
+            DBG ("DelayVoiceManager::stealQuietestPlayingVoice: no quietest playing voice found");
+            return nullptr;
+        }
+        DBG ("DelayVoiceManager::stealQuietestPlayingVoice: quietest " + std::to_string (quietest->id));
         return quietest;
     }
 
@@ -74,44 +79,63 @@ public:
         DelayVoice* live = currentLiveVoice;
         live->recordEnabled = false; // freeze buffer
         live->delay.setTargetDelay (newSec); // pitch-shift
-        live->state = VoiceState::PlaybackOnly;
-        DBG ("onDelayTimeChange: live voice " + std::to_string (live->id) + " state " + live->getStateString() + " target delay " + std::to_string (newSec));
+        live->state = VoiceState::Frozen;
+        live->setRecordEnabled (false);
+        DBG ("DelayVoiceManager::onDelayTimeChange: current live voice " + std::to_string (live->id) + " state " + live->getStateString() + " target delay " + std::to_string (newSec));
 
         DelayVoice* v = findFirstState (VoiceState::Free);
         if (!v)
             v = stealQuietestPlayingVoice();
         jassert (v);
 
-        DBG ("onDelayTimeChange: using voice " + std::to_string (v->id));
+        DBG ("DelayVoiceManager::onDelayTimeChange: resettingnew live voice " + std::to_string (v->id) + " target delay " + std::to_string (newSec));
         v->delay.resetToDelay (newSec); // no ramp, clear buf
         v->recordEnabled = true;
+        v->setRecordEnabled (true);
         v->state = VoiceState::Live;
-        DBG ("onDelayTimeChange: using voice " + std::to_string (v->id) + " state " + v->getStateString() + " delay " + std::to_string (v->delay.measureDelay()));
         currentLiveVoice = v;
     }
+
+
+    /**
+     * record into all free voices + the live voice, not playback only voices
+     * receive delayed samples from live and playback only voices
+     * mix delayed samples from live and playback only voices
+     * release voices when they're quiet enough
+     * 
+     * 
+     * 
+     * 
+     * 
+     */
 
     void processBlock (juce::AudioBuffer<float>& hostBlock, float feedback, float wetDry)
     {
         static long counter = 0;
         juce::AudioBuffer<float> mix;
+        // TODO: shouldn't be allocating this every block
         mix.setSize (hostBlock.getNumChannels(), hostBlock.getNumSamples(), false, false, false);
         mix.clear();
         counter++;
         for (auto& v : voices_)
         {
             if (counter % 600 == 0)
-                DBG ("processBlock: voice " + std::to_string (v->id) + " state " + v->getStateString());
-            if (v->state == VoiceState::Free)
-                continue;
+                DBG ("DelayVoiceManager::processBlock: voice " + std::to_string (v->id) + " state " + v->getStateString());
 
-            // 1. build input buffer for this voice
-            if (v->recordEnabled)
+            // record on all free voices + the live voice
+            if (v->state == VoiceState::Live || v->state == VoiceState::Free)
+            {
                 v->scratch.makeCopyOf (hostBlock, true); // dry input
+                if (counter % 100 == 0)
+                    DBG ("DelayVoiceManager::processBlock: voice " + std::to_string (v->id) + " RECORDING rms " + std::to_string (v->scratch.getRMSLevel (0, 0, hostBlock.getNumSamples())));
+            }
             else
+            {
                 v->scratch.clear(); // feed zeros
+            }
 
             // 2. process delay
-            v->delay.processBlock (v->scratch); // TODO: is this necessary for free voices?
+            v->delay.processBlock (v->scratch);
             v->delay.setFeedback (feedback);
             // v->delay.setMix (wetDry);
 
@@ -119,33 +143,34 @@ public:
             float rms = 0.f;
             switch (v->state)
             {
-                case VoiceState::Live:
-                case VoiceState::PlaybackOnly:
-
-                    mix.addFrom (0, 0, v->scratch, 0, 0, hostBlock.getNumSamples());
+                case VoiceState::Frozen:
                     rms = v->scratch.getRMSLevel (0, 0, hostBlock.getNumSamples());
-                    if (v->state == VoiceState::PlaybackOnly && rms < releaseThresh)
+                    if (rms < releaseThresh)
                     {
-                        DBG ("processBlock: voice " + std::to_string (v->id) + " STARTING release, gain " + std::to_string (v->releaseGain) + " rms " + std::to_string (rms));
-                        v->state = VoiceState::Releasing;
+                        DBG ("DelayVoiceManager::processBlock: voice " + std::to_string (v->id) + " STARTING release, gain " + std::to_string (v->releaseGain) + " rms " + std::to_string (rms));
+                        v->state = VoiceState::FrozenReleasing;
                     }
                     else
                     {
                         if (counter % 100 == 0)
-                            DBG ("processBlock: voice " + std::to_string (v->id) + " state " + v->getStateString() + " rms " + std::to_string (rms) + " delay " + std::to_string (v->delay.measureDelay()));
+                            DBG ("DelayVoiceManager::processBlock: voice " + std::to_string (v->id) + " state " + v->getStateString() + " rms " + std::to_string (rms) + " delay " + std::to_string (v->delay.measureDelay()));
                     }
                     break;
-
-                case VoiceState::Releasing:
+                case VoiceState::Live:
+                    mix.addFrom (0, 0, v->scratch, 0, 0, hostBlock.getNumSamples());
+                    break;
+                    
+                case VoiceState::FrozenReleasing:
                     v->releaseGain -= releaseStep;
                     if (counter % 100 == 0)
-                        DBG ("processBlock: voice " + std::to_string (v->id) + " releasing, gain " + std::to_string (v->releaseGain));
+                        DBG ("DelayVoiceManager::processBlock: voice " + std::to_string (v->id) + " releasing, gain " + std::to_string (v->releaseGain));
                     // TODO: multi channel, this only works for mono
                     mix.addFromWithRamp (0, 0, v->scratch.getReadPointer (0), hostBlock.getNumSamples(), v->releaseGain + releaseStep, v->releaseGain);
                     if (v->releaseGain <= 0.f)
                     {
                         v->state = VoiceState::Free;
-                        DBG ("processBlock: voice " + std::to_string (v->id) + " released");
+                        v->setRecordEnabled (true);
+                        DBG ("DelayVoiceManager::processBlock: voice " + std::to_string (v->id) + " released");
                     }
                     break;
 

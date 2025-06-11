@@ -30,7 +30,9 @@ public:
           rateSmoother_ (1.0f),
           mix_ (0.5f), // default 50/50 wet/dry mix
           feedback_ (0.0f), // default no feedback
-          anchorPending_ (false)
+          anchorPending_ (false),
+          rampComplete_ (false),
+          recordEnabled_ (true)
     {
         DBG ("TapeDelayBuffer constructor: maxDelaySeconds=" << maxDelaySeconds_
                                                              << " rampTimeSeconds=" << rampTimeSeconds_);
@@ -69,9 +71,10 @@ public:
         // 1) per-channel read/mix/write at current head-positions
         for (int ch = 0; ch < (int) numChannels_; ++ch)
         {
-            // 0) value that’s about to be overwritten
+            // 0) value that's about to be overwritten
             float oldSample = buffer_->getSample (ch, (int) writeHead_);
-            runningPower_[ch] -= oldSample * oldSample;
+            if (recordEnabled_)
+                runningPower_[ch] -= oldSample * oldSample;
 
             // 1) delayed read …
             float delayed = readInterpolatedSample (ch);
@@ -82,12 +85,15 @@ public:
             float out = dry * (1.0f - mix_) + wetSample;
             outCh[ch][0] = out;
 
-            // 3) write with feedback
-            float newSample = dry + feedback_ * delayed;
-            buffer_->setSample (ch, (int) writeHead_, newSample);
+            if (recordEnabled_)
+            {
+                // 3) write with feedback
+                float newSample = dry + feedback_ * delayed;
+                buffer_->setSample (ch, (int) writeHead_, newSample);
 
-            // 4) add new power contribution
-            runningPower_[ch] += newSample * newSample;
+                // 4) add new power contribution
+                runningPower_[ch] += newSample * newSample;
+            }
         }
 
         // 2) advance heads exactly once
@@ -206,6 +212,9 @@ public:
         return std::sqrt (std::max (peakPower / denom, rmsEpsilon_));
     }
 
+    void setRecordEnabled(bool shouldRecord) { recordEnabled_ = shouldRecord; }
+    bool isRecordEnabled() const { return recordEnabled_; }
+
 private:
     std::unique_ptr<juce::AudioBuffer<float>> buffer_;
     size_t numChannels_;
@@ -223,4 +232,5 @@ private:
     // Add after rampComplete_ …
     std::vector<float> runningPower_; // one per channel
     float rmsEpsilon_ = 1.0e-12f; // avoid sqrt(0)
+    bool recordEnabled_ = true;
 };
