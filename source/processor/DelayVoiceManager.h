@@ -26,7 +26,7 @@ public:
             v = std::make_unique<DelayVoice> (spec.numChannels, maxDelaySec, osFactor, rampSec);
             v->prepare (spec);
             v->id = i++;
-            v->delay.setMix (1.0f);
+            v->delay.setMix (0.5f);
             v->delay.setFeedback (.5f);
         }
         currentLiveVoice = voices_[0].get();
@@ -131,7 +131,7 @@ public:
 
             v->delay.processBlock(v->scratch);
             v->delay.setFeedback(feedback);
-            // v->delay.setMix(wetDry);
+            v->delay.setMix(wetDry);
 
             float rms = 0.f;
             switch (v->state)
