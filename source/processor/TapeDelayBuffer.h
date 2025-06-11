@@ -160,6 +160,7 @@ public:
     /** Force an exact delay gap (kills any drift). */
     void setDelayInSamples (float delaySamples)
     {
+        DBG("TapeDelayBuffer::setDelayInSamples: " << delaySamples);
         jassert (buffer_);
         readHead_ = static_cast<float> (writeHead_) - delaySamples;
         if (readHead_ < 0.0f)
@@ -169,9 +170,10 @@ public:
 
     void resetToDelay (float delaySeconds)
     {
-        float delaySamples = static_cast<float> (delaySeconds * sampleRateHz_);
-        setDelayInSamples (delaySamples);
         clear();
+        float delaySamples = static_cast<float> (delaySeconds * sampleRateHz_);
+        jassert (delaySamples >= 0.0f && delaySamples <= buffer_->getNumSamples());
+        setDelayInSamples (delaySamples);
     }
 
     /** How many samples currently separate write head from read head. */
@@ -181,7 +183,6 @@ public:
         float diff = static_cast<float> (writeHead_) - readHead_;
         if (diff < 0.0f)
             diff += static_cast<float> (buffer_->getNumSamples());
-        DBG("measureDelay: " << diff);
         return diff;
     }
 
