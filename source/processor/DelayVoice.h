@@ -40,9 +40,6 @@ struct DelayVoice
         return delay.getRMS();
     }
 
-    void setRecordEnabled (bool shouldRecord) { delay.setRecordEnabled (shouldRecord); }
-    bool isRecordEnabled() const { return delay.isRecordEnabled(); }
-
     std::string getStateString() const
     {
         switch (state)

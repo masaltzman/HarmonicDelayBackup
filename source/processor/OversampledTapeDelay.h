@@ -110,9 +110,6 @@ public:
         return tape_.getRMS();
     }
 
-    void setRecordEnabled (bool shouldRecord) { tape_.setRecordEnabled (shouldRecord); }
-    bool isRecordEnabled() const { return tape_.isRecordEnabled(); }
-
 private:
     constexpr size_t getOversamplingExponent (size_t multiplier)
     {
