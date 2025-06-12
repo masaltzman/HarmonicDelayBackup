@@ -29,8 +29,8 @@ public:
             v->delay.setMix (0.5f);
             v->delay.setFeedback (.5f);
         }
-        currentLiveVoice = voices_[0].get();
-        currentLiveVoice->state = VoiceState::Live;
+        // currentLiveVoice = voices_[0].get();
+        // currentLiveVoice->state = VoiceState::Live;
     }
 
     DelayVoice* findFirstState (VoiceState state)
@@ -76,34 +76,22 @@ public:
 
     void onDelayTimeChange (float newSec)
     {
-        DelayVoice* live = currentLiveVoice;
-        live->delay.setTargetDelay (newSec); // pitch-shift
-        live->state = VoiceState::Frozen;
-        DBG ("DelayVoiceManager::onDelayTimeChange: current live voice " + std::to_string (live->id) + " state " + live->getStateString() + " target delay " + std::to_string (newSec));
+        // DelayVoice* live = currentLiveVoice;
+        // live->delay.setTargetDelay (newSec); // pitch-shift
+        // live->state = VoiceState::Frozen;
+        // DBG ("DelayVoiceManager::onDelayTimeChange: current live voice " + std::to_string (live->id) + " state " + live->getStateString() + " target delay " + std::to_string (newSec));
 
         DelayVoice* v = findFirstState (VoiceState::Free);
         if (!v)
             v = stealQuietestPlayingVoice();
         jassert (v);
 
-        DBG ("DelayVoiceManager::onDelayTimeChange: resettingnew live voice " + std::to_string (v->id) + " target delay " + std::to_string (newSec));
-        v->delay.resetToDelay (newSec); // no ramp, clear buf
-        v->state = VoiceState::Live;
-        currentLiveVoice = v;
+        // DBG ("DelayVoiceManager::onDelayTimeChange: resetting new live voice " + std::to_string (v->id) + " target delay " + std::to_string (newSec));
+        // v->delay.resetToDelay (newSec); // no ramp, clear buf
+        v->delay.setTargetDelay (newSec);
+        v->state = VoiceState::Frozen;
+        // currentLiveVoice = v;
     }
-
-
-    /**
-     * record into all free voices + the live voice, not playback only voices
-     * receive delayed samples from live and playback only voices
-     * mix delayed samples from live and playback only voices
-     * release voices when they're quiet enough
-     * 
-     * 
-     * 
-     * 
-     * 
-     */
 
     void processBlock (juce::AudioBuffer<float>& hostBlock, float feedback, float wetDry)
     {
@@ -129,9 +117,10 @@ public:
                 v->scratch.clear(); // feed zeros
             }
 
+            v->delay.setMix(1.0f); // Ensure wet-only output
             v->delay.processBlock(v->scratch);
             v->delay.setFeedback(feedback);
-            v->delay.setMix(wetDry);
+            // Remove per-voice wet/dry mix setting
 
             float rms = 0.f;
             switch (v->state)
@@ -171,7 +160,10 @@ public:
                     break;
             }
         }
-        hostBlock.addFrom (0, 0, mix, 0, 0, hostBlock.getNumSamples(), wetDry); // wet-only add; dry already in io
+        // Apply wet/dry mix at the manager level
+        // hostBlock contains dry signal; mix contains wet
+        hostBlock.applyGain(1.0f - wetDry); // scale dry
+        hostBlock.addFrom (0, 0, mix, 0, 0, hostBlock.getNumSamples(), wetDry); // add wet
     }
 
     void releaseResources()
@@ -182,5 +174,5 @@ public:
 private:
     std::vector<std::unique_ptr<DelayVoice>> voices_;
     double sampleRateHz_ = 48000.f;
-    DelayVoice* currentLiveVoice = nullptr;
+    // DelayVoice* currentLiveVoice = nullptr;
 };
