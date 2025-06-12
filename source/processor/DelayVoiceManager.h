@@ -6,7 +6,8 @@
 #include <memory>
 #include <vector>
 
-constexpr float releaseThresh = 0.0001f;
+constexpr float releaseThresh = 0.00001f;
+// constexpr float releaseThresh = 0.1f;
 constexpr float releaseStep = 0.01f;
 
 class DelayVoiceManager
@@ -76,21 +77,27 @@ public:
 
     void onDelayTimeChange (float newSec)
     {
-        // DelayVoice* live = currentLiveVoice;
-        // live->delay.setTargetDelay (newSec); // pitch-shift
-        // live->state = VoiceState::Frozen;
-        // DBG ("DelayVoiceManager::onDelayTimeChange: current live voice " + std::to_string (live->id) + " state " + live->getStateString() + " target delay " + std::to_string (newSec));
-
         DelayVoice* v = findFirstState (VoiceState::Free);
         if (!v)
             v = stealQuietestPlayingVoice();
         jassert (v);
 
-        // DBG ("DelayVoiceManager::onDelayTimeChange: resetting new live voice " + std::to_string (v->id) + " target delay " + std::to_string (newSec));
-        // v->delay.resetToDelay (newSec); // no ramp, clear buf
+        // Apply fade-out to the end of the scratch buffer
+        constexpr int fadeLength = 64; // samples
+        int numSamples = v->scratch.getNumSamples();
+        int numChannels = v->scratch.getNumChannels();
+        if (numSamples > fadeLength) {
+            for (int ch = 0; ch < numChannels; ++ch) {
+                float* data = v->scratch.getWritePointer(ch);
+                for (int i = 0; i < fadeLength; ++i) {
+                    float gain = 1.0f - (float)i / (float)fadeLength;
+                    data[numSamples - fadeLength + i] *= gain;
+                }
+            }
+        }
+
         v->delay.setTargetDelay (newSec);
         v->state = VoiceState::Frozen;
-        // currentLiveVoice = v;
     }
 
     void processBlock (juce::AudioBuffer<float>& hostBlock, float feedback, float wetDry)
