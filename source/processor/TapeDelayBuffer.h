@@ -106,7 +106,7 @@ public:
         // 3) anchoring logic as before…
         if (anchorPending_ && std::abs (measureDelay() - targetDelaySamples_) < 0.5f)
         {
-            DBG ("anchoring: " << targetDelaySamples_);
+            DBG ("TapeDelayBuffer::processFrame: anchoring: " << targetDelaySamples_);
             setDelayInSamples (targetDelaySamples_);
             rateSmoother_.setCurrentAndTargetValue (1.0f);
             anchorPending_ = false;
@@ -154,19 +154,19 @@ public:
                               ? (currentGap / newDelaySamples)
                               : 1.0f;
         rateSmoother_.setTargetValue (bendRatio);
-        DBG ("setTargetDelay: " << newDelaySamples << " bendRatio: " << bendRatio << " currentGap: " << currentGap
+        DBG ("TapeDelayBuffer::setTargetDelay: " << newDelaySamples << " bendRatio: " << bendRatio << " currentGap: " << currentGap
         );
     }
 
     /** Force an exact delay gap (kills any drift). */
     void setDelayInSamples (float delaySamples)
     {
-        DBG("TapeDelayBuffer::setDelayInSamples: " << delaySamples);
         jassert (buffer_);
         readHead_ = static_cast<float> (writeHead_) - delaySamples;
         if (readHead_ < 0.0f)
             readHead_ += static_cast<float> (buffer_->getNumSamples());
         targetDelaySamples_ = delaySamples;
+        DBG ("TapeDelayBuffer::setDelayInSamples: " << delaySamples << " currentGap: " << measureDelay() << " readHead: " << readHead_ << " writeHead: " << writeHead_);
     }
 
     void resetToDelay (float delaySeconds)
@@ -175,6 +175,7 @@ public:
         float delaySamples = static_cast<float> (delaySeconds * sampleRateHz_);
         jassert (delaySamples >= 0.0f && delaySamples <= buffer_->getNumSamples());
         setDelayInSamples (delaySamples);
+        DBG ("TapeDelayBuffer::resetToDelay: " << delaySamples << " currentGap: " << measureDelay() << " readHead: " << readHead_ << " writeHead: " << writeHead_);
     }
 
     /** How many samples currently separate write head from read head. */
@@ -205,6 +206,11 @@ public:
         for (auto p : runningPower_)
             peakPower = std::max (peakPower, p);
         return std::sqrt (std::max (peakPower / denom, rmsEpsilon_));
+    }
+
+    bool isAnchored() const
+    {
+        return !anchorPending_;
     }
 
 private:

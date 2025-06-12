@@ -136,10 +136,10 @@ void HarmonicDelayProcessor::prepareToPlay (double sampleRate, int expectedSampl
     // Update the source and clean old buffers
     // delayUnitSource.set (std::move (newBuffer));
     // delayUnitSource.cleanse();
-    delayVoiceManager_.prepare (spec, 16, Params::maxDelaySeconds, 4, 0.0025);
+    delayVoiceManager_.prepare (spec, 16, Params::maxDelaySeconds, 4, 0.0025, calculateDelayTimeSeconds (getPlayHead()));
 
     // set initial delay time
-    delayVoiceManager_.onDelayTimeChange (calculateDelayTimeSeconds (getPlayHead()));
+    delayVoiceManager_.onDelayTimeChange (calculateDelayTimeSeconds (getPlayHead()), expectedSamplesPerBlock);
 }
 
 void HarmonicDelayProcessor::releaseResources()
@@ -342,8 +342,8 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     if (std::abs (delayTime - currentDelayTime_) > delayTimeEpsilon)
     {
         currentDelayTime_ = delayTime;
-        delayVoiceManager_.onDelayTimeChange (delayTime);
-        DBG ("processBlock: delay " + std::to_string (delayTime) + " feedback " + std::to_string (feedback) + " wetDry " + std::to_string (wetDry));
+        delayVoiceManager_.onDelayTimeChange (delayTime, buffer.getNumSamples());
+        DBG ("processBlock: new delay time " + std::to_string (delayTime) + " feedback " + std::to_string (feedback) + " wetDry " + std::to_string (wetDry));
     }
 
     // --- Pass processing to the dedicated unit ---

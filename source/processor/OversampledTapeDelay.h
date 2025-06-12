@@ -110,6 +110,16 @@ public:
         return tape_.getRMS();
     }
 
+    void clear()
+    {
+        tape_.clear();
+    }
+
+    bool isAnchored() const
+    {
+        return tape_.isAnchored();
+    }
+
 private:
     constexpr size_t getOversamplingExponent (size_t multiplier)
     {
