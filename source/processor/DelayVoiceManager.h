@@ -43,7 +43,7 @@ public:
         float quietestRMS = 1.0f;
         for (auto& v : voices_)
         {
-            if (v->state == VoiceState::Frozen || v->state == VoiceState::FrozenReleasing)
+            if (v->state == VoiceState::Frozen || v->state == VoiceState::FrozenReleasing || v->state == VoiceState::Freezing)
             {
                 float rms = v->delay.getRMS();
                 if (rms < quietestRMS)
@@ -136,8 +136,8 @@ public:
 
             if (v->state == VoiceState::Freezing)
             {
-                work.makeCopyOf (hostBlock, true);
-                v->delay.processBlock (work);
+                // work.makeCopyOf (hostBlock, true);
+                // v->delay.processBlock (work);
                 if (v->delay.isAnchored())
                 {
                     v->state = VoiceState::Frozen;
