@@ -107,6 +107,7 @@ public:
             static_cast<int> (std::ceil (newSec * sampleRateHz_ / hostBlockSize));
         v->blocksSinceFrozen = 0;
         v->releaseGain = 1.0f; // reset release gain to 1.0f
+        mostRecentDelayTime_ = newSec;
         DBG ("onDelayTimeChange: freezing voice: " + std::to_string (v->id) + " new delay time: " + std::to_string (newSec) + " required blocks before gate: " + std::to_string (v->requiredBlocksBeforeGate) + " rms: " + std::to_string (v->delay.getRMS()));
     }
 
@@ -178,11 +179,12 @@ public:
                     {
                         v->state = VoiceState::Recording;
                         v->delay.clear();
+                        v->scratch.clear();
+                        v->delay.setTargetDelay (mostRecentDelayTime_);
                     }
                 }
                 if (debugCounter % 300 == 0)
                     DBG ("OUTPUT " + std::to_string (v->id) + " state " + v->getStateString() + "scratch rms: " + std::to_string (v->scratch.getRMSLevel (0, 0, hostBlock.getNumSamples())) + " wetsum rms: " + std::to_string (wetSum.getRMSLevel (0, 0, hostBlock.getNumSamples())));
-                break;
             }
 
         }
@@ -226,4 +228,5 @@ private:
     long voiceAllocationCounter_ = 0;
     juce::AudioBuffer<float> work;
     juce::AudioBuffer<float> wetSum;
+    double mostRecentDelayTime_ = 0.0;
 };
