@@ -85,6 +85,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout HarmonicDelayProcessor::crea
         "Sequencer Active",
         true); // Default to active
 
+    // Freeze parameter
+    auto freeze = std::make_unique<juce::AudioParameterBool> (
+        juce::ParameterID (Params::freezeID, parameterVersionHint),
+        "Freeze",
+        false); // Default to not frozen
+
     layout.add (std::move (baseTime),
         std::move (pitchOffset),
         std::move (scaleType),
@@ -93,7 +99,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout HarmonicDelayProcessor::crea
         std::move (wetDryMix),
         std::move (timeRamp),
         std::move (stepDuration),
-        std::move (sequencerActive));
+        std::move (sequencerActive),
+        std::move (freeze));
 
     return layout;
 }

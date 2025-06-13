@@ -102,6 +102,11 @@ public:
         tape_.setRampTime (rampTimeSeconds);
     }
 
+    void setFrozen (bool shouldFreeze)
+    {
+        tape_.setFrozen (shouldFreeze);
+    }
+
 private:
     constexpr size_t getOversamplingExponent (size_t multiplier)
     {

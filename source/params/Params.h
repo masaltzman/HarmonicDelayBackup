@@ -18,6 +18,7 @@ namespace Params
     const juce::String timeRampID = "timeRamp";
     const juce::String stepDurationID = "stepDuration";
     const juce::String sequencerActiveID = "sequencerActive";
+    const juce::String freezeID = "freeze";
 
     // Step duration enum and array
     enum class StepDuration

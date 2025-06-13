@@ -52,12 +52,17 @@ private:
     std::unique_ptr<juce::Label> timeRampLabel;
     std::unique_ptr<juce::Label> scaleTypeLabel;
 
+    // Freeze button
+    std::unique_ptr<juce::ToggleButton> freezeButton;
+    std::unique_ptr<juce::Label> freezeLabel;
+
     // Parameter attachments
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> feedbackAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> mixAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> timeRampAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> scaleTypeAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> timeModeAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> freezeAttachment;
 
     // Debug inspector
     // std::unique_ptr<melatonin::Inspector> inspector;

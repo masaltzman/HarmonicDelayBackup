@@ -54,6 +54,14 @@ HarmonicDelayEditor::HarmonicDelayEditor(HarmonicDelayProcessor& p, PluginContex
     timeRampLabel->setJustificationType(juce::Justification::centred);
     addAndMakeVisible(timeRampLabel.get());
 
+    // Create and setup the freeze button
+    freezeButton = std::make_unique<juce::ToggleButton>("Freeze");
+    addAndMakeVisible(freezeButton.get());
+    
+    freezeLabel = std::make_unique<juce::Label>("Freeze", "Freeze");
+    freezeLabel->setJustificationType(juce::Justification::centred);
+    addAndMakeVisible(freezeLabel.get());
+
     // Create and setup the scale type combo box
     scaleTypeBox = std::make_unique<juce::ComboBox>();
     scaleTypeBox->addItem("Chromatic", 1);
@@ -82,6 +90,8 @@ HarmonicDelayEditor::HarmonicDelayEditor(HarmonicDelayProcessor& p, PluginContex
         pluginContext_.getAPVTS(), Params::scaleTypeID, *scaleTypeBox);
     timeModeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
         pluginContext_.getAPVTS(), Params::timeModeID, *timeModeButton);
+    freezeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+        pluginContext_.getAPVTS(), Params::freezeID, *freezeButton);
 
     // Setup the inspector button
     addAndMakeVisible(inspectButton);
@@ -151,6 +161,11 @@ void HarmonicDelayEditor::resized()
     auto rampArea = bottomSection;
     timeRampLabel->setBounds(rampArea.removeFromTop(20));
     timeRampSlider->setBounds(rampArea.reduced(5));
+
+    // Add freeze button to the right of the ramp slider
+    auto freezeArea = bottomSection.removeFromRight(80);
+    freezeLabel->setBounds(freezeArea.removeFromTop(20));
+    freezeButton->setBounds(freezeArea.reduced(5));
 
     // Sequencer section at the bottom
     auto sequencerSection = bounds.removeFromTop(150);
