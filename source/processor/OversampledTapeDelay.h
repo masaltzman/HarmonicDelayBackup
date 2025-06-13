@@ -8,7 +8,7 @@ public:
     OversampledTapeDelay (int numChannels,
         float maxDelaySeconds,
         size_t oversampleFactor = 4,
-        double rampTimeSeconds = 0.0025)
+        double rampTimeSeconds = 0.1)
         : oversampler_ (static_cast<size_t> (numChannels),
               static_cast<size_t> (getOversamplingExponent (oversampleFactor)),
               juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR),
@@ -95,6 +95,11 @@ public:
     float measureDelay() const
     {
         return tape_.measureDelay() / static_cast<float> (oversampler_.getOversamplingFactor());
+    }
+
+    void setRampTime (double rampTimeSeconds)
+    {
+        tape_.setRampTime (rampTimeSeconds);
     }
 
 private:

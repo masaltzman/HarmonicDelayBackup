@@ -1,6 +1,5 @@
 #pragma once
 
-#include <cmath>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_dsp/juce_dsp.h>
 
@@ -30,7 +29,8 @@ public:
           rateSmoother_ (1.0f),
           mix_ (0.5f), // default 50/50 wet/dry mix
           feedback_ (0.0f), // default no feedback
-          anchorPending_ (false)
+          anchorPending_ (false),
+          frozen_ (false)
     {
         DBG ("TapeDelayBuffer constructor: maxDelaySeconds=" << maxDelaySeconds_
                                                              << " rampTimeSeconds=" << rampTimeSeconds_);
@@ -62,6 +62,21 @@ public:
         targetDelaySamples_ = 0.0f;
         rateSmoother_.reset (sampleRateHz_, rampTimeSeconds_);
     }
+
+    void setFrozen (bool shouldFreeze)
+    {
+        frozen_ = shouldFreeze;
+
+        if (frozen_)
+        {
+            // make sure we're not in the middle of a time-stretch ramp
+            rateSmoother_.setCurrentAndTargetValue (1.0f);
+
+            // guarantee the read/write gap never drifts
+            targetDelaySamples_ = measureDelay();
+        }
+    }
+
     // for N channels, you could take float* const inCh[] and float* const outCh[]
     void processFrame (const float* const* inCh, float* const* outCh)
     {
@@ -71,20 +86,30 @@ public:
             // linear-interpolate from buffer_ using readHead_
             float delayed = readInterpolatedSample (ch);
 
-            // wet/dry mix
-            float dry = inCh[ch][0];
+            // output wet/dry mix
+            // float dry = inCh[ch][0];
+            float dry = frozen_ ? 0.0f : inCh[ch][0]; // mute input when frozen
             outCh[ch][0] = dry * (1.0f - mix_)
                            + delayed * (mix_);
 
-            // write new sample + feedback
-            buffer_->setSample (ch, writeHead_, dry + feedback_ * delayed);
+            // --- write back ---
+            // float fb = frozen_ ? 1.0f : feedback_; // recycle 100 % when frozen (100% feedback)
+            float fb = feedback_; // allow frozen buffer to decay using feedback normally
+            float newSample = dry + fb * delayed;
+            buffer_->setSample (ch, (int) writeHead_, newSample);
         }
 
         // 2) advance heads exactly once
         if (++writeHead_ >= buffer_->getNumSamples())
             writeHead_ = 0;
 
-        float rate = rateSmoother_.getNextValue();
+        // 1. Fetch rate first (this advances the smoother)
+        float rate = frozen_ ? 1.0f : rateSmoother_.getNextValue(); // rate is 1.0f when frozen
+
+        // 2. Only anchor after BOTH conditions are true:
+        // bool gapIsCorrect = std::abs (measureDelay() - targetDelaySamples_) < 0.5f;
+        // bool glideFinished = !rateSmoother_.isSmoothing();
+
         readHead_ += rate;
         const float bufSize = (float) buffer_->getNumSamples();
         if (readHead_ >= bufSize)
@@ -92,7 +117,15 @@ public:
         else if (readHead_ < 0.0f)
             readHead_ += bufSize;
 
-        // 3) anchoring logic as before…
+        // if (anchorPending_ && gapIsCorrect && glideFinished)
+        // {
+        //     setDelayInSamples (targetDelaySamples_);
+        //     anchorPending_ = false;
+        //     DBG ("anchoring: " << targetDelaySamples_ << " wallClockTime: " << (juce::Time::getHighResolutionTicks() / 1000.0) << "ms");
+        //     // rateSmoother_.setCurrentAndTargetValue (1.0f); // lock heads together
+        // }
+
+        // 3) anchor heads together
         if (anchorPending_ && std::abs (measureDelay() - targetDelaySamples_) < 0.5f)
         {
             DBG ("anchoring: " << targetDelaySamples_);
@@ -102,12 +135,13 @@ public:
         }
     }
 
-    inline float readInterpolatedSample (int channel)
+    inline float
+        readInterpolatedSample (int channel)
     {
         jassert (buffer_);
         jassert (channel >= 0 && channel < buffer_->getNumChannels());
         const size_t bufferSize = buffer_->getNumSamples();
-         // --- read delayed sample ---
+        // --- read delayed sample ---
         float readFloor = std::floor (readHead_);
         int idx0 = static_cast<int> (readFloor) % static_cast<int> (bufferSize);
         int idx1 = (idx0 + 1) % static_cast<int> (bufferSize);
@@ -142,7 +176,12 @@ public:
                               ? (currentGap / newDelaySamples)
                               : 1.0f;
         rateSmoother_.setTargetValue (bendRatio);
-        DBG ("setTargetDelay: " << newDelaySamples << " bendRatio: " << bendRatio);
+        // for (int i = 0; i < 100; i++)
+        // {
+        //     rateSmoother_.getNextValue();
+        //     DBG ("rate: " + juce::String (std::to_string (rateSmoother_.getNextValue())));
+        // }
+        DBG ("setTargetDelay: " << newDelaySamples << " bendRatio: " << bendRatio << " currentGap: " << currentGap << " rampTimeSeconds_: " << rampTimeSeconds_ << " wallClockTime: " << (juce::Time::getHighResolutionTicks() / 1000.0) << "ms");
     }
 
     /** Force an exact delay gap (kills any drift). */
@@ -165,6 +204,15 @@ public:
         return diff;
     }
 
+    void setRampTime (double rampTimeSeconds)
+    {
+        if (juce::approximatelyEqual (rampTimeSeconds_, rampTimeSeconds))
+            return;
+        rampTimeSeconds_ = rampTimeSeconds;
+        rateSmoother_.reset (sampleRateHz_, rampTimeSeconds_);
+        DBG ("TapeDelayBuffer::setRampTime: " << rampTimeSeconds_);
+    }
+
 private:
     std::unique_ptr<juce::AudioBuffer<float>> buffer_;
     size_t numChannels_;
@@ -178,4 +226,6 @@ private:
     float mix_;
     float feedback_;
     bool anchorPending_;
+    bool frozen_ = false; // new member
+    float prevRate_ = 0.0f;
 };

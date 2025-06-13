@@ -282,6 +282,10 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
 
     updatePitchStepSequencer (jucePlayHead);
 
+    // Get ramp time parameter
+    auto* rampTimeParam = apvts.getRawParameterValue (Params::timeRampID);
+    double rampTime = rampTimeParam != nullptr ? rampTimeParam->load() : defaultTimeRamp;
+
     // Get feedback parameter
     auto* feedbackParam = apvts.getRawParameterValue (Params::feedbackID);
     float feedback = feedbackParam != nullptr ? feedbackParam->load() : defaultFeedback;
@@ -302,6 +306,7 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     // --- Pass processing to the dedicated unit ---
     delayUnit->setFeedback (feedback);
     delayUnit->setMix (wetDry);
+    delayUnit->setRampTime (rampTime);
     delayUnit->processBlock (buffer);
 }
 

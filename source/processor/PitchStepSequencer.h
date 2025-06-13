@@ -43,10 +43,10 @@ public:
     void setSteps (const std::array<float, 16>& newSteps)
     {
         steps_ = newSteps;
-        for (int i = 0; i < 16; i++)
-        {
-            DBG ("AFTER SETTING STEPS:step " << i << ": " << steps_[i]);
-        }
+        // for (int i = 0; i < 16; i++)
+        // {
+        //     DBG ("AFTER SETTING STEPS:step " << i << ": " << steps_[i]);
+        // }
     }
 
     auto getSteps() const { return steps_; }    
