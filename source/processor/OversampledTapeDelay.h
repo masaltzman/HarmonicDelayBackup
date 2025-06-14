@@ -82,6 +82,11 @@ public:
         tape_.setDelayInSamples (delaySamples);
     }
 
+    void resetToDelay (float delaySeconds)
+    {
+        tape_.resetToDelay (delaySeconds);
+    }
+
     void setMix (float mix)
     {
         tape_.setMix (mix);

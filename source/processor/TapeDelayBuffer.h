@@ -194,6 +194,15 @@ public:
         targetDelaySamples_ = delaySamples;
     }
 
+    void resetToDelay (float delaySeconds)
+    {
+        clear();
+        float delaySamples = static_cast<float> (delaySeconds * sampleRateHz_);
+        jassert (delaySamples >= 0.0f && delaySamples <= buffer_->getNumSamples());
+        setDelayInSamples (delaySamples);
+        DBG ("TapeDelayBuffer::resetToDelay: " << delaySamples << " currentGap: " << measureDelay() << " readHead: " << readHead_ << " writeHead: " << writeHead_);
+    }
+
     /** How many samples currently separate write head from read head. */
     float measureDelay() const
     {
