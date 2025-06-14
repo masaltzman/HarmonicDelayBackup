@@ -37,6 +37,7 @@ public:
         }
         work.setSize (spec.numChannels, spec.maximumBlockSize, false, false, false);
         wetSum.setSize (spec.numChannels, spec.maximumBlockSize, false, false, false);
+        DBG ("DelayVoiceManager::prepare: maxDelaySec: " + std::to_string (maxDelaySec) + " startingDelaySec: " + std::to_string (startingDelaySec));
     }
 
     DelayVoice* findQuietestPlayingVoice()
@@ -45,7 +46,7 @@ public:
         float quietestRMS = 1.0f;
         for (auto& v : voices_)
         {
-            if (v->state == VoiceState::Frozen || v->state == VoiceState::FrozenReleasing)
+            if (v->state == VoiceState::Frozen || v->state == VoiceState::FrozenReleasing || v->state == VoiceState::Freezing)
             {
                 float rms = v->delay.getRMS();
                 if (rms < quietestRMS)
@@ -137,9 +138,9 @@ public:
                         v->state = VoiceState::Frozen;
                         v->delay.setFrozen (true);
 
-                        // wait 2.5ms before checking for release, otherwise we might releae too early because the first few blocks might not be audible
+                        // wait 25ms before checking for release, otherwise we might releae too early because the first few blocks might not be audible
                         v->requiredBlocksBeforeGate =
-                            static_cast<int> (std::ceil (.0025 * sampleRateHz_ / hostBlock.getNumSamples()));
+                            static_cast<int> (std::ceil (.025 * sampleRateHz_ / hostBlock.getNumSamples()));
                         v->blocksSinceFrozen = 0;
                         v->releaseGain = 1.0f; // reset release gain to 1.0f
                         DBG ("!!!Voice " + std::to_string (v->id) + " froze, requiredBlocksBeforeGate: " + std::to_string (v->requiredBlocksBeforeGate));
