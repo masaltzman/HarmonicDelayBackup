@@ -222,6 +222,26 @@ public:
         DBG ("TapeDelayBuffer::setRampTime: " << rampTimeSeconds_);
     }
 
+    /** Return current RMS level (linear) for a channel, or the max of all channels. */
+    float getRMS (int channel = -1) const
+    {
+        jassert (buffer_);
+        const float denom = (float) buffer_->getNumSamples();
+        if (channel >= 0)
+            return std::sqrt (std::max (runningPower_[channel] / denom, rmsEpsilon_));
+
+        // Combined – steal the loudest voice threshold style
+        float peakPower = 0.0f;
+        for (auto p : runningPower_)
+            peakPower = std::max (peakPower, p);
+        return std::sqrt (std::max (peakPower / denom, rmsEpsilon_));
+    }
+
+    bool isAnchored() const
+    {
+        return !anchorPending_;
+    }
+
 private:
     std::unique_ptr<juce::AudioBuffer<float>> buffer_;
     size_t numChannels_;
@@ -237,4 +257,6 @@ private:
     bool anchorPending_;
     bool frozen_ = false; // new member
     float prevRate_ = 0.0f;
+    std::vector<float> runningPower_;
+    const float rmsEpsilon_ = 1e-6f;
 };

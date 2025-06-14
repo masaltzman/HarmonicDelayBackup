@@ -2,10 +2,10 @@
 
 #include "PitchStepSequencer.h"
 #include "PluginContext.h"
+#include "DelayVoiceManager.h"
 
 #include <array>
 #include <atomic>
-#include <vector>
 
 #include <Snapshots.h>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -104,8 +104,9 @@ private:
 
     float currentDelayTime_ = 0.0f;
 
-    Snapshot::Source<OversampledTapeDelay> delayUnitSource;
+    // Snapshot::Source<OversampledTapeDelay> delayUnitSource;
     // Snapshot::Source<TapeDelayBuffer> bufferSource;
+    DelayVoiceManager delayVoiceManager_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HarmonicDelayProcessor)
 };

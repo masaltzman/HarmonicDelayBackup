@@ -112,6 +112,21 @@ public:
         tape_.setFrozen (shouldFreeze);
     }
 
+    float getRMS() const
+    {
+        return tape_.getRMS();
+    }
+
+    bool isAnchored() const
+    {
+        return tape_.isAnchored();
+    }
+
+    void clear()
+    {
+        tape_.clear();
+    }
+
 private:
     constexpr size_t getOversamplingExponent (size_t multiplier)
     {
