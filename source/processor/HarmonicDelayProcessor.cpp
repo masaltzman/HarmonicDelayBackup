@@ -139,7 +139,7 @@ void HarmonicDelayProcessor::prepareToPlay (double sampleRate, int expectedSampl
     delayVoiceManager_.prepare (spec, 16, Params::maxDelaySeconds, 4, 0.0025, calculateDelayTimeSeconds (getPlayHead()));
 
     // set initial delay time
-    delayVoiceManager_.onDelayTimeChange (calculateDelayTimeSeconds (getPlayHead()), expectedSamplesPerBlock);
+    // delayVoiceManager_.onDelayTimeChange (calculateDelayTimeSeconds (getPlayHead()), expectedSamplesPerBlock);
 }
 
 void HarmonicDelayProcessor::releaseResources()
@@ -336,13 +336,13 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     auto* wetDryParam = apvts.getRawParameterValue (Params::wetDryMixID);
     float wetDry = wetDryParam != nullptr ? wetDryParam->load() : defaultWetDry;
 
-    float delayTime = calculateDelayTimeSeconds (jucePlayHead);
-    delayTime = calculatePitchModifiedDelay (delayTime);
+    float baseDelayTime = calculateDelayTimeSeconds (jucePlayHead);
+    float delayTime = calculatePitchModifiedDelay (baseDelayTime);
     constexpr float delayTimeEpsilon = 1e-5f;
     if (std::abs (delayTime - currentDelayTime_) > delayTimeEpsilon)
     {
         currentDelayTime_ = delayTime;
-        delayVoiceManager_.onDelayTimeChange (delayTime, buffer.getNumSamples());
+        delayVoiceManager_.onDelayTimeChange (delayTime);
         DBG ("processBlock: new delay time " + std::to_string (delayTime) + " feedback " + std::to_string (feedback) + " wetDry " + std::to_string (wetDry));
     }
 
@@ -350,7 +350,7 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     // delayUnit->setFeedback (feedback);
     // delayUnit->setMix (wetDry);
     // delayUnit->processBlock (buffer);
-    delayVoiceManager_.processBlock (buffer, feedback, wetDry);
+    delayVoiceManager_.processBlock (buffer, baseDelayTime, feedback, wetDry);
 }
 
 // Static method implementation for build date/time

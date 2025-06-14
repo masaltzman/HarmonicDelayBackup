@@ -83,7 +83,7 @@ public:
         return quietest;
     }
 
-    void onDelayTimeChange (float newSec, int hostBlockSize)
+    void onDelayTimeChange (float newDelayTime)
     {
         DelayVoice* v = findOldestRecordingVoice();
         if (!v)
@@ -93,13 +93,13 @@ public:
         // Increment allocation counter and mark this allocation
         voiceAllocationCounter_++;
         v->recordingAge = voiceAllocationCounter_;
-        v->delay.setTargetDelay (newSec);
+        v->delay.setTargetDelay (newDelayTime);
         v->state = VoiceState::Freezing; // must wait for anchor before freezing
-        mostRecentDelayTime_ = newSec;
-        DBG ("onDelayTimeChange: froze voice: " + std::to_string (v->id) + " new delay time: " + std::to_string (newSec) + " required blocks before gate: " + std::to_string (v->requiredBlocksBeforeGate) + " rms: " + std::to_string (v->delay.getRMS()));
+        mostRecentDelayTime_ = newDelayTime;
+        DBG ("onDelayTimeChange: froze voice: " + std::to_string (v->id) + " new delay time: " + std::to_string (newDelayTime) + " required blocks before gate: " + std::to_string (v->requiredBlocksBeforeGate) + " rms: " + std::to_string (v->delay.getRMS()));
     }
 
-    void processBlock (juce::AudioBuffer<float>& hostBlock, float feedback, float wetDry)
+    void processBlock (juce::AudioBuffer<float>& hostBlock, float baseDelayTime, float feedback, float wetDry)
     {
         static long debugCounter = 0;
         debugCounter++;
@@ -118,7 +118,6 @@ public:
             // ─────────────────── RECORDING ────────────────────
             if (v->state == VoiceState::Recording)
             {
-                v->delay.setTargetDelay (mostRecentDelayTime_);
                 work.makeCopyOf (hostBlock, true);
                 v->delay.processBlock (work);
                 continue;
@@ -176,7 +175,7 @@ public:
                         v->state = VoiceState::Recording;
                         v->delay.clear();
                         v->scratch.clear();
-                        v->delay.resetToDelay (mostRecentDelayTime_);
+                        v->delay.resetToDelay (baseDelayTime);
                         v->delay.setFrozen (false);
                         v->delay.setFeedback (0.0f);
                         DBG ("!!!Voice released " + std::to_string (v->id));
