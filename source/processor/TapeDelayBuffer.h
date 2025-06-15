@@ -49,6 +49,7 @@ public:
         buffer_ = std::make_unique<juce::AudioBuffer<float>> (numChannels_,
             static_cast<int> (numSamples));
         rateSmoother_.reset (sampleRateHz_, rampTimeSeconds_);
+        runningPower_.assign (numChannels_, 0.0f);
         DBG ("TapeDelayBuffer prepare: buffer size=" << buffer_->getNumSamples());
     }
 
@@ -97,6 +98,13 @@ public:
             float fb = feedback_; // allow frozen buffer to decay using feedback normally
             float newSample = dry + fb * delayed;
             buffer_->setSample (ch, (int) writeHead_, newSample);
+
+            float p = 0.0f;
+            if (frozen_)
+                p = outCh[ch][0] * outCh[ch][0];
+            else
+                p = dry * dry;
+            runningPower_[ch] = meterAlpha_ * runningPower_[ch] + (1.0f - meterAlpha_) * p;
         }
 
         // 2) advance heads exactly once
@@ -133,6 +141,8 @@ public:
             rateSmoother_.setCurrentAndTargetValue (1.0f);
             anchorPending_ = false;
         }
+
+        // choose a smoothing coefficient, e.g. 0.999 for ~1 s time-constant at 48 kHz
     }
 
     inline float
@@ -176,12 +186,15 @@ public:
                               ? (currentGap / newDelaySamples)
                               : 1.0f;
         rateSmoother_.setTargetValue (bendRatio);
-        // for (int i = 0; i < 100; i++)
-        // {
-        //     rateSmoother_.getNextValue();
-        //     DBG ("rate: " + juce::String (std::to_string (rateSmoother_.getNextValue())));
-        // }
-        DBG ("setTargetDelay: " << newDelaySamples << " bendRatio: " << bendRatio << " currentGap: " << currentGap << " rampTimeSeconds_: " << rampTimeSeconds_ << " wallClockTime: " << (juce::Time::getHighResolutionTicks() / 1000.0) << "ms");
+        updateMeterTimeConstant();
+        // DBG ("setTargetDelay: " << newDelaySamples << " bendRatio: " << bendRatio << " currentGap: " << currentGap << " rampTimeSeconds_: " << rampTimeSeconds_ << " wallClockTime: " << (juce::Time::getHighResolutionTicks() / 1000.0) << "ms");
+    }
+
+    void updateMeterTimeConstant()
+    {
+        double tau = juce::jlimit (0.05, 3.0, targetDelaySamples_ / sampleRateHz_); // min 50 ms, max 3 s
+        float alpha = std::exp (-1.0 / (sampleRateHz_ * tau));
+        meterAlpha_ = alpha;
     }
 
     /** Force an exact delay gap (kills any drift). */
@@ -225,16 +238,16 @@ public:
     /** Return current RMS level (linear) for a channel, or the max of all channels. */
     float getRMS (int channel = -1) const
     {
-        jassert (buffer_);
-        const float denom = (float) buffer_->getNumSamples();
-        if (channel >= 0)
-            return std::sqrt (std::max (runningPower_[channel] / denom, rmsEpsilon_));
+        jassert (!runningPower_.empty());
 
-        // Combined – steal the loudest voice threshold style
+        if (channel >= 0)
+            return std::sqrt (std::max (runningPower_[channel], rmsEpsilon_));
+
         float peakPower = 0.0f;
         for (auto p : runningPower_)
             peakPower = std::max (peakPower, p);
-        return std::sqrt (std::max (peakPower / denom, rmsEpsilon_));
+
+        return std::sqrt (std::max (peakPower, rmsEpsilon_));
     }
 
     bool isAnchored() const
@@ -256,7 +269,7 @@ private:
     float feedback_;
     bool anchorPending_;
     bool frozen_ = false; // new member
-    float prevRate_ = 0.0f;
     std::vector<float> runningPower_;
     const float rmsEpsilon_ = 1e-6f;
+    float meterAlpha_ = 0.0f;
 };

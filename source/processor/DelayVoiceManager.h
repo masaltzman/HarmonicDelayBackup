@@ -6,7 +6,7 @@
 #include <memory>
 #include <vector>
 
-constexpr float releaseThresh = 0.0004f; // -100 dBFS is plenty low
+constexpr float releaseThresh = 0.001f;
 // constexpr float releaseThresh = 0.1f;
 constexpr float releaseStep = 0.01f;
 
@@ -100,25 +100,22 @@ public:
         DBG ("onDelayTimeChange: froze voice: " + std::to_string (v->id) + " new delay time: " + std::to_string (newDelayTime) + " required blocks before gate: " + std::to_string (v->requiredBlocksBeforeGate) + " rms: " + std::to_string (v->delay.getRMS()));
     }
 
-    void processBlock (juce::AudioBuffer<float>& hostBlock, float baseDelayTime, float feedback, float wetDry)
+    void processBlock (juce::AudioBuffer<float>& hostBlock, float baseDelayTime, float feedback, float wetDry, double rampSec)
     {
         static long debugCounter = 0;
         debugCounter++;
         wetSum.clear();
         work.clear();
 
-        if (debugCounter % 300 == 0)
-            DBG ("INPUT RMS: " + std::to_string (hostBlock.getRMSLevel (0, 0, hostBlock.getNumSamples())));
-
         for (auto& v : voices_)
         {
-
             if (debugCounter % 300 == 0)
                 DBG ("Voice " + std::to_string (v->id) + " state " + v->getStateString() + " rms: " + std::to_string (v->delay.getRMS()));
 
             // ─────────────────── RECORDING ────────────────────
             if (v->state == VoiceState::Recording)
             {
+                v->delay.setRampTime (rampSec);
                 work.makeCopyOf (hostBlock, true);
                 v->delay.processBlock (work);
                 continue;
@@ -140,7 +137,7 @@ public:
 
                         // wait 25ms before checking for release, otherwise we might releae too early because the first few blocks might not be audible
                         v->requiredBlocksBeforeGate =
-                            static_cast<int> (std::ceil (.025 * sampleRateHz_ / hostBlock.getNumSamples()));
+                            static_cast<int> (std::ceil (.5 * sampleRateHz_ / hostBlock.getNumSamples()));
                         v->blocksSinceFrozen = 0;
                         v->releaseGain = 1.0f; // reset release gain to 1.0f
                         DBG ("!!!Voice " + std::to_string (v->id) + " froze, requiredBlocksBeforeGate: " + std::to_string (v->requiredBlocksBeforeGate));
@@ -154,9 +151,10 @@ public:
                 else if (v->state == VoiceState::Frozen)
                 {
                     ++v->blocksSinceFrozen;
-                    if (v->blocksSinceFrozen > v->requiredBlocksBeforeGate && v->scratch.getRMSLevel (0, 0, hostBlock.getNumSamples()) < releaseThresh)
+                    // if (v->blocksSinceFrozen > v->requiredBlocksBeforeGate && v->scratch.getRMSLevel (0, 0, hostBlock.getNumSamples()) < releaseThresh)
+                    if (v->blocksSinceFrozen > v->requiredBlocksBeforeGate && v->delay.getRMS() <= releaseThresh)
                     {
-                        DBG ("!!!Voice releasing " + std::to_string (v->id) + " blocksSinceFrozen: " + std::to_string (v->blocksSinceFrozen) + " requiredBlocksBeforeGate: " + std::to_string (v->requiredBlocksBeforeGate));
+                        DBG ("!!!Voice releasing " + std::to_string (v->id) + " blocksSinceFrozen: " + std::to_string (v->blocksSinceFrozen) + " requiredBlocksBeforeGate: " + std::to_string (v->requiredBlocksBeforeGate) + " rms: " + std::to_string (v->delay.getRMS()) + " releaseThresh: " + std::to_string (releaseThresh));
                         v->state = VoiceState::FrozenReleasing;
                         v->releaseGain = 1.0f;
                     }
@@ -182,21 +180,13 @@ public:
                         DBG ("!!!Voice released " + std::to_string (v->id));
                     }
                 }
-                if (debugCounter % 300 == 0)
-                    DBG ("OUTPUT " + std::to_string (v->id) + " state " + v->getStateString() + " scratch rms: " + std::to_string (v->scratch.getRMSLevel (0, 0, hostBlock.getNumSamples())) + " wetsum rms: " + std::to_string (wetSum.getRMSLevel (0, 0, hostBlock.getNumSamples())));
             }
-
         }
 
         // Dry/wet blend
         hostBlock.applyGain (1.0f - wetDry);
         for (int ch = 0; ch < hostBlock.getNumChannels(); ++ch)
             hostBlock.addFrom (ch, 0, wetSum, ch, 0, hostBlock.getNumSamples(), wetDry);
-        if (debugCounter % 300 == 0)
-        {
-            DBG ("DelayVoiceManager::processBlock: wetSum RMS: " + std::to_string (wetSum.getRMSLevel (0, 0, hostBlock.getNumSamples())));
-            DBG ("DelayVoiceManager::processBlock: hostBl RMS: " + std::to_string (hostBlock.getRMSLevel (0, 0, hostBlock.getNumSamples())));
-        }
     }
 
     void releaseResources()

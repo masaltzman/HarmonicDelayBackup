@@ -40,6 +40,7 @@ struct DelayVoice
             case VoiceState::Recording: return "Recording";
             case VoiceState::Frozen: return "Frozen";
             case VoiceState::FrozenReleasing: return "FrozenReleasing";
+            case VoiceState::Freezing: return "Freezing";
             default: return "Unknown";
         }
     }

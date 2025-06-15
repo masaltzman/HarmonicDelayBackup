@@ -336,6 +336,9 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     auto* wetDryParam = apvts.getRawParameterValue (Params::wetDryMixID);
     float wetDry = wetDryParam != nullptr ? wetDryParam->load() : defaultWetDry;
 
+    auto* timeRampSecParam = apvts.getRawParameterValue (Params::timeRampID);
+    double timeRampSec = timeRampSecParam != nullptr ? timeRampSecParam->load() : 0.0025;
+
     float baseDelayTime = calculateDelayTimeSeconds (jucePlayHead);
     float delayTime = calculatePitchModifiedDelay (baseDelayTime);
     constexpr float delayTimeEpsilon = 1e-5f;
@@ -350,7 +353,7 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     // delayUnit->setFeedback (feedback);
     // delayUnit->setMix (wetDry);
     // delayUnit->processBlock (buffer);
-    delayVoiceManager_.processBlock (buffer, baseDelayTime, feedback, wetDry);
+    delayVoiceManager_.processBlock (buffer, baseDelayTime, feedback, wetDry, timeRampSec);
 }
 
 // Static method implementation for build date/time
