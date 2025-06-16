@@ -66,6 +66,8 @@ public:
 
     void setFrozen (bool shouldFreeze)
     {
+        if (frozen_ && !shouldFreeze)
+            rateSmoother_.setCurrentAndTargetValue (1.0f); // restart from unity
         frozen_ = shouldFreeze;
 
         if (frozen_)
@@ -134,11 +136,19 @@ public:
         // }
 
         // 3) anchor heads together
-        if (anchorPending_ && std::abs (measureDelay() - targetDelaySamples_) < 0.5f)
+        auto rawErr = std::abs (measureDelay() - targetDelaySamples_);
+        float err = std::min (rawErr, bufSize - rawErr); // shortest path around the ring
+        if (anchorPending_ && err < 0.5f)
         {
-            DBG ("anchoring: " << targetDelaySamples_);
             setDelayInSamples (targetDelaySamples_);
-            rateSmoother_.setCurrentAndTargetValue (1.0f);
+
+            // Begin the second glide: current value stays as-is,
+            // but the smoother now heads back toward 1.0.
+            rateSmoother_.setTargetValue (1.0f);
+
+            // (Optionally re-arm the reset time to guarantee identical ramp speed.)
+            // rateSmoother_.reset (sampleRateHz_, rampTimeSeconds_);
+
             anchorPending_ = false;
         }
 
@@ -179,6 +189,8 @@ public:
     {
         jassert (buffer_);
         jassert (newDelaySamples >= 0.0f && newDelaySamples <= buffer_->getNumSamples());
+        jassert (!frozen_);
+        frozen_ = false;
         float currentGap = measureDelay();
         anchorPending_ = true;
         targetDelaySamples_ = newDelaySamples;

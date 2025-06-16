@@ -93,6 +93,7 @@ public:
 
         // Increment allocation counter and mark this allocation
         voiceAllocationCounter_++;
+        v->delay.setFrozen (false);
         v->recordingAge = voiceAllocationCounter_;
         v->delay.setTargetDelay (newDelayTime);
         v->state = VoiceState::Freezing; // must wait for anchor before freezing
@@ -141,6 +142,10 @@ public:
                         v->blocksSinceFrozen = 0;
                         v->releaseGain = 1.0f; // reset release gain to 1.0f
                         DBG ("!!!Voice " + std::to_string (v->id) + " froze, requiredBlocksBeforeGate: " + std::to_string (v->requiredBlocksBeforeGate));
+                    }
+                    else {
+                        if (debugCounter % 300 == 0)
+                            DBG ("!!!Voice " + std::to_string (v->id) + " not frozen yet, delay.isAnchored(): " + std::to_string (v->delay.isAnchored()));
                     }
                     // Mix at unity, need to combine this with the other mix in Frozen state
                     for (int ch = 0; ch < wetSum.getNumChannels(); ++ch)
