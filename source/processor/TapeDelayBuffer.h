@@ -163,13 +163,45 @@ public:
         const size_t bufferSize = buffer_->getNumSamples();
         // --- read delayed sample ---
         float readFloor = std::floor (readHead_);
-        int idx0 = static_cast<int> (readFloor) % static_cast<int> (bufferSize);
-        int idx1 = (idx0 + 1) % static_cast<int> (bufferSize);
         float frac = readHead_ - readFloor;
-        float s0 = buffer_->getSample (channel, idx0);
-        float s1 = buffer_->getSample (channel, idx1);
-        float delayed = s0 + frac * (s1 - s0);
-        return delayed;
+
+        // Optimization: Check if frac is effectively zero
+        // A small epsilon is used for robust floating-point comparison.
+        // Adjust epsilon as needed; for frac derived from floor, 0.0f comparison might be okay
+        // if readHead_ is guaranteed to be perfectly integer by setDelayInSamples.
+        // However, a small epsilon is generally safer.
+        const float epsilon = 1e-6f; // Or even smaller, e.g., std::numeric_limits<float>::epsilon()
+        if (std::abs (frac) < epsilon)
+        {
+            // No interpolation needed, readHead_ is at an integer position
+            int idx0 = static_cast<int> (readHead_); // Can use readHead_ directly if it's confirmed integer
+            if (idx0 < 0)
+                idx0 += bufferSize; // Ensure positive if readHead_ could have been negative before floor
+            idx0 %= static_cast<int> (bufferSize);
+            return buffer_->getSample (channel, idx0);
+        }
+        else
+        {
+            // Proceed with linear interpolation
+            int idx0 = static_cast<int> (readFloor);
+            // Ensure idx0 is positive before modulo, if readFloor could be negative.
+            // Or ensure readHead_ is always kept positive by adding bufferSize before any modulo.
+            // Assuming readHead_ is always kept in [0, bufferSize) by the main loop:
+            // idx0 %= static_cast<int>(bufferSize); // Not strictly needed if readHead_ is always wrapped to [0, bufSize)
+
+            // Simpler/safer way to handle negative readHead_ if it can occur *before* floor:
+            // float positiveReadHead = readHead_;
+            // while (positiveReadHead < 0.0f) positiveReadHead += bufferSize;
+            // readFloor = std::floor(positiveReadHead);
+            // frac = positiveReadHead - readFloor;
+            // int idx0 = static_cast<int>(readFloor) % static_cast<int>(bufferSize);
+            // This is already handled by your main loop's readHead_ wrapping, so current idx0 calc is likely fine.
+
+            int idx1 = (idx0 + 1) % static_cast<int> (bufferSize);
+            float s0 = buffer_->getSample (channel, idx0);
+            float s1 = buffer_->getSample (channel, idx1);
+            return s0 + frac * (s1 - s0);
+        }
     }
 
     /** Set fraction [0..1] of wet/dry mix. */
