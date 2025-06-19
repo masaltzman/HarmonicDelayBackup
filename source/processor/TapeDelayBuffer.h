@@ -66,15 +66,12 @@ public:
 
     void setFrozen (bool shouldFreeze)
     {
-        if (frozen_ && !shouldFreeze)
-            rateSmoother_.setCurrentAndTargetValue (1.0f); // restart from unity
+        rateSmoother_.setCurrentAndTargetValue (1.0f); // restart from unity
+
         frozen_ = shouldFreeze;
 
         if (frozen_)
         {
-            // make sure we're not in the middle of a time-stretch ramp
-            rateSmoother_.setCurrentAndTargetValue (1.0f);
-
             // guarantee the read/write gap never drifts
             targetDelaySamples_ = measureDelay();
         }
@@ -115,6 +112,10 @@ public:
 
         // 1. Fetch rate first (this advances the smoother)
         float rate = frozen_ ? 1.0f : rateSmoother_.getNextValue(); // rate is 1.0f when frozen
+        static long debugCounter = 0;
+        debugCounter++;
+        // if (debugCounter % 300 == 0)
+        //     DBG ("rate: " + std::to_string (rate) + " frozen: " + std::to_string (frozen_));
 
         // 2. Only anchor after BOTH conditions are true:
         // bool gapIsCorrect = std::abs (measureDelay() - targetDelaySamples_) < 0.5f;
@@ -140,6 +141,7 @@ public:
         float err = std::min (rawErr, bufSize - rawErr); // shortest path around the ring
         if (anchorPending_ && err < 0.5f)
         {
+            DBG ("anchored: " << targetDelaySamples_);
             setDelayInSamples (targetDelaySamples_);
 
             // Begin the second glide: current value stays as-is,
@@ -151,8 +153,6 @@ public:
 
             anchorPending_ = false;
         }
-
-        // choose a smoothing coefficient, e.g. 0.999 for ~1 s time-constant at 48 kHz
     }
 
     inline float
@@ -229,6 +229,7 @@ public:
         float bendRatio = (newDelaySamples > 0.0f)
                               ? (currentGap / newDelaySamples)
                               : 1.0f;
+        DBG ("setTargetDelay: " << newDelaySamples << " bendRatio: " << bendRatio << " currentGap: " << currentGap << " rampTimeSeconds_: " << rampTimeSeconds_ << " wallClockTime: " << (juce::Time::getHighResolutionTicks() / 1000.0) << "ms");
         rateSmoother_.setTargetValue (bendRatio);
         updateMeterTimeConstant();
         // DBG ("setTargetDelay: " << newDelaySamples << " bendRatio: " << bendRatio << " currentGap: " << currentGap << " rampTimeSeconds_: " << rampTimeSeconds_ << " wallClockTime: " << (juce::Time::getHighResolutionTicks() / 1000.0) << "ms");
@@ -249,6 +250,7 @@ public:
         if (readHead_ < 0.0f)
             readHead_ += static_cast<float> (buffer_->getNumSamples());
         targetDelaySamples_ = delaySamples;
+        DBG ("setDelayInSamples: " << delaySamples << " readHead: " << readHead_ << " writeHead: " << writeHead_);
     }
 
     void resetToDelay (float delaySeconds)
@@ -257,7 +259,7 @@ public:
         float delaySamples = static_cast<float> (delaySeconds * sampleRateHz_);
         jassert (delaySamples >= 0.0f && delaySamples <= buffer_->getNumSamples());
         setDelayInSamples (delaySamples);
-        DBG ("TapeDelayBuffer::resetToDelay: " << delaySamples << " currentGap: " << measureDelay() << " readHead: " << readHead_ << " writeHead: " << writeHead_);
+        // DBG ("TapeDelayBuffer::resetToDelay: " << delaySamples << " currentGap: " << measureDelay() << " readHead: " << readHead_ << " writeHead: " << writeHead_);
     }
 
     /** How many samples currently separate write head from read head. */

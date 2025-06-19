@@ -21,6 +21,7 @@ public:
         double startingDelaySec)
     {
         sampleRateHz_ = spec.sampleRate;
+        numChannels_ = spec.numChannels;
         voices_.resize (static_cast<size_t> (maxVoices));
         int i = 0;
         DBG ("DelayVoiceManager::prepare: startingDelaySec: " + std::to_string (startingDelaySec));
@@ -33,165 +34,197 @@ public:
             v->delay.setFeedback (.5f);
             v->delay.resetToDelay (static_cast<float> (startingDelaySec));
             v->delay.setFrozen (false);
-            v->state = VoiceState::Recording;
+            v->state = VoiceState::Available;
         }
-        work.setSize (spec.numChannels, spec.maximumBlockSize, false, false, false);
         wetSum.setSize (spec.numChannels, spec.maximumBlockSize, false, false, false);
         DBG ("DelayVoiceManager::prepare: maxDelaySec: " + std::to_string (maxDelaySec) + " startingDelaySec: " + std::to_string (startingDelaySec));
     }
 
+    // need more sophisticated logic here, e.g. if there are multiple voices with the same RMS, choose the one that has been playing the longest
+    // also choose releasing voices over frozen voices
     DelayVoice* findQuietestPlayingVoice()
     {
         DelayVoice* quietest = nullptr;
         float quietestRMS = 1.0f;
         for (auto& v : voices_)
         {
-            if (v->state == VoiceState::Frozen || v->state == VoiceState::FrozenReleasing || v->state == VoiceState::Freezing)
+            float rms = v->delay.getRMS();
+            if (rms < quietestRMS)
             {
-                float rms = v->delay.getRMS();
-                if (rms < quietestRMS)
-                {
-                    quietestRMS = rms;
-                    quietest = v.get();
-                }
+                quietestRMS = rms;
+                quietest = v.get();
             }
         }
         return quietest;
     }
 
-    /**
-    This won't work because a currently playing voice will have old audio in it's buffer
-    Need to do copying or something to get fresh audio into a stolen voice
-        Find the quietest playing voice and mark it as Recording.
-        If no quietest playing voice is found, return nullptr.
-        If a quietest playing voice is found, mark it as Recording and return it.
-        If a quietest playing voice is found, mark it as Recording and return it.
-     */
+    // needs to fade out the voice before stealing it
     DelayVoice* stealQuietestPlayingVoice()
     {
         auto* quietest = findQuietestPlayingVoice();
         if (quietest)
         {
-            quietest->state = VoiceState::Recording;
-            quietest->releaseGain = 1.0f;
+            return quietest;
         }
-        else
-        {
-            DBG ("DelayVoiceManager::stealQuietestPlayingVoice: no quietest playing voice found");
-            return nullptr;
-        }
-        DBG ("DelayVoiceManager::stealQuietestPlayingVoice: quietest " + std::to_string (quietest->id));
-        return quietest;
+
+        DBG ("DelayVoiceManager::stealQuietestPlayingVoice: no quietest playing voice found");
+        return nullptr;
     }
 
-    void onDelayTimeChange (float newDelayTime)
+    void onDelayTimeChange (float newDelayTime, float baseDelayTime)
     {
-        DelayVoice* v = findOldestRecordingVoice();
+        DelayVoice* v = findAvailableVoice();
         if (!v)
             v = stealQuietestPlayingVoice();
         jassert (v);
+        v->delay.clear();
+        v->scratch.clear();
+        v->delay.resetToDelay (baseDelayTime);
+        v->playbackDelayTime = newDelayTime;
+        v->samplesRecorded = 0;
+        v->state = VoiceState::Recording; // must wait for anchor before freezing
+        DBG ("onDelayTimeChange: freezing voice: " + std::to_string (v->id) + " baseDelayTime: " + std::to_string (baseDelayTime) + " new delay time: " + std::to_string (newDelayTime) + " rms: " + std::to_string (v->delay.getRMS()));
+    }
 
-        // Increment allocation counter and mark this allocation
-        voiceAllocationCounter_++;
-        v->delay.setFrozen (false);
-        v->recordingAge = voiceAllocationCounter_;
-        v->delay.setTargetDelay (newDelayTime);
-        v->state = VoiceState::Freezing; // must wait for anchor before freezing
-        mostRecentDelayTime_ = newDelayTime;
-        DBG ("onDelayTimeChange: froze voice: " + std::to_string (v->id) + " new delay time: " + std::to_string (newDelayTime) + " required blocks before gate: " + std::to_string (v->requiredBlocksBeforeGate) + " rms: " + std::to_string (v->delay.getRMS()));
+    int getAudibleVoiceCount()
+    {
+        int activeVoices = 0;
+        for (auto& v : voices_)
+            if (v->state != VoiceState::Available)
+                activeVoices++;
+        return activeVoices;
     }
 
     void processBlock (juce::AudioBuffer<float>& hostBlock, float baseDelayTime, float feedback, float wetDry, double rampSec)
     {
+        jassert (wetSum.getNumSamples() <= hostBlock.getNumSamples());
         static long debugCounter = 0;
         debugCounter++;
         wetSum.clear();
-        work.clear();
+        if (debugCounter % 300 == 0)
+        {
+            // DBG ("begin of processBlock: wetSum rms: " + std::to_string (wetSum.getRMSLevel (0, 0, wetSum.getNumSamples())));
+            // DBG ("begin of processBlock: hostBlock rms: " + std::to_string (hostBlock.getRMSLevel (0, 0, hostBlock.getNumSamples())));
+        }
+
+        int audibleVoiceCount = getAudibleVoiceCount();
+
+        float globalWetMix = wetDry; // e.g. 1.0 for fully wet
+        float maxVoiceGain = 1.0f; // cap individual voices
+        float perVoiceGain = globalWetMix * maxVoiceGain / std::sqrt (audibleVoiceCount);
 
         for (auto& v : voices_)
         {
+            jassert (v->scratch.getNumSamples() <= hostBlock.getNumSamples());
             if (debugCounter % 300 == 0)
                 DBG ("Voice " + std::to_string (v->id) + " state " + v->getStateString() + " rms: " + std::to_string (v->delay.getRMS()));
 
-            // ─────────────────── RECORDING ────────────────────
-            if (v->state == VoiceState::Recording)
+            if (v->state == VoiceState::Available)
             {
-                v->delay.setRampTime (rampSec);
-                work.makeCopyOf (hostBlock, true);
-                v->delay.processBlock (work);
                 continue;
             }
 
-            // ──────────────── PLAYBACK STATES ─────────────────
-            if (v->state == VoiceState::Frozen || v->state == VoiceState::FrozenReleasing || v->state == VoiceState::Freezing)
+            // need to fade in the voice recording starts, and fade out the voice when recording stops
+            if (v->state == VoiceState::Recording)
             {
-                v->delay.setFeedback (feedback); // all voices have the same feedback, including recording voices
-                v->scratch.clear();
-                v->delay.processBlock (v->scratch);
-
-                if (v->state == VoiceState::Freezing)
+                v->samplesRecorded += hostBlock.getNumSamples();
+                if (v->samplesRecorded >= v->playbackDelayTime * sampleRateHz_)
                 {
-                    if (v->delay.isAnchored())
-                    {
-                        v->state = VoiceState::Frozen;
-                        v->delay.setFrozen (true);
-
-                        // wait 25ms before checking for release, otherwise we might releae too early because the first few blocks might not be audible
-                        v->requiredBlocksBeforeGate =
-                            static_cast<int> (std::ceil (.5 * sampleRateHz_ / hostBlock.getNumSamples()));
-                        v->blocksSinceFrozen = 0;
-                        v->releaseGain = 1.0f; // reset release gain to 1.0f
-                        DBG ("!!!Voice " + std::to_string (v->id) + " froze, requiredBlocksBeforeGate: " + std::to_string (v->requiredBlocksBeforeGate));
-                    }
-                    else {
-                        if (debugCounter % 300 == 0)
-                            DBG ("!!!Voice " + std::to_string (v->id) + " not frozen yet, delay.isAnchored(): " + std::to_string (v->delay.isAnchored()));
-                    }
-                    // Mix at unity, need to combine this with the other mix in Frozen state
-                    for (int ch = 0; ch < wetSum.getNumChannels(); ++ch)
-                        wetSum.addFrom (ch, 0, v->scratch, ch, 0, hostBlock.getNumSamples());
+                    v->state = VoiceState::Freezing;
+                    v->delay.setTargetDelay (v->playbackDelayTime);
                 }
-
-                // Fade-out logic & state transitions
-                else if (v->state == VoiceState::Frozen)
+                else
                 {
-                    ++v->blocksSinceFrozen;
-                    // if (v->blocksSinceFrozen > v->requiredBlocksBeforeGate && v->scratch.getRMSLevel (0, 0, hostBlock.getNumSamples()) < releaseThresh)
-                    if (v->blocksSinceFrozen > v->requiredBlocksBeforeGate && v->delay.getRMS() <= releaseThresh)
+                    // feed input samples to the voice for recording
+                    for (int ch = 0; ch < hostBlock.getNumChannels(); ch++)
                     {
-                        DBG ("!!!Voice releasing " + std::to_string (v->id) + " blocksSinceFrozen: " + std::to_string (v->blocksSinceFrozen) + " requiredBlocksBeforeGate: " + std::to_string (v->requiredBlocksBeforeGate) + " rms: " + std::to_string (v->delay.getRMS()) + " releaseThresh: " + std::to_string (releaseThresh));
-                        v->state = VoiceState::FrozenReleasing;
-                        v->releaseGain = 1.0f;
+                        v->scratch.copyFrom (ch, 0, hostBlock.getReadPointer (ch), hostBlock.getNumSamples());
                     }
-
-                    // Mix at unity
-                    for (int ch = 0; ch < wetSum.getNumChannels(); ++ch)
-                        wetSum.addFrom (ch, 0, v->scratch, ch, 0, hostBlock.getNumSamples());
+                    v->delay.processBlock (v->scratch);
+                    if (debugCounter % 300 == 0)
+                        DBG ("!!!Voice Recording: " + std::to_string (v->id) + " scratch rms: " + std::to_string (v->scratch.getRMSLevel (0, 0, v->scratch.getNumSamples())));
                 }
-                else // FrozenReleasing
-                {
-                    v->releaseGain -= releaseStep;
-                    for (int ch = 0; ch < wetSum.getNumChannels(); ++ch)
-                        wetSum.addFromWithRamp (ch, 0, v->scratch.getReadPointer (ch), hostBlock.getNumSamples(), v->releaseGain + releaseStep, v->releaseGain);
+                continue; // don't process this voice further, wait until it is freezing
+            }
 
-                    if (v->releaseGain <= 0.f)
-                    {
-                        v->state = VoiceState::Recording;
-                        v->delay.clear();
-                        v->scratch.clear();
-                        v->delay.resetToDelay (baseDelayTime);
-                        v->delay.setFrozen (false);
-                        v->delay.setFeedback (0.0f);
-                        DBG ("!!!Voice released " + std::to_string (v->id));
-                    }
+            v->delay.setFeedback (feedback); // all voices have the same feedback, including recording voices
+            v->delay.setRampTime (rampSec);
+            if (v->state == VoiceState::Freezing)
+            {
+                // complete the freeze
+                if (v->delay.isAnchored())
+                {
+                    v->state = VoiceState::Frozen;
+                    // v->delay.setFrozen (true);
+                    v->blocksSinceFrozen = 0;
+
+                    // wait 25ms before checking for release, otherwise we might releae too early because the first few blocks might not be audible
+                    v->requiredBlocksBeforeGate =
+                        static_cast<int> (std::ceil (.25 * sampleRateHz_ / hostBlock.getNumSamples()));
+                    DBG ("!!!Voice " + std::to_string (v->id) + " froze, requiredBlocksBeforeGate: " + std::to_string (v->requiredBlocksBeforeGate));
                 }
             }
+
+            // Fade-out logic & state transitions
+            else if (v->state == VoiceState::Frozen)
+            {
+                ++v->blocksSinceFrozen;
+                // if (v->blocksSinceFrozen > v->requiredBlocksBeforeGate && v->scratch.getRMSLevel (0, 0, hostBlock.getNumSamples()) < releaseThresh)
+                if (v->blocksSinceFrozen > v->requiredBlocksBeforeGate && v->delay.getRMS() <= releaseThresh)
+                {
+                    DBG ("!!!Voice start releasing " + std::to_string (v->id));
+                    v->state = VoiceState::FrozenReleasing;
+                    v->releaseGain = 1.0f;
+                }
+            }
+            else if (v->state == VoiceState::FrozenReleasing) // FrozenReleasing
+            {
+                v->releaseGain -= releaseStep;
+                if (debugCounter % 300 == 0)
+                    DBG ("!!!Voice releasing " + std::to_string (v->id) + " blocksSinceFrozen: " + std::to_string (v->blocksSinceFrozen) + " requiredBlocksBeforeGate: " + std::to_string (v->requiredBlocksBeforeGate) + " rms: " + std::to_string (v->delay.getRMS()) + " releaseThresh: " + std::to_string (releaseThresh));
+
+                if (v->releaseGain <= 0.f)
+                {
+                    v->state = VoiceState::Available;
+                    v->delay.resetToDelay (baseDelayTime);
+                    v->delay.setFrozen (false);
+                    v->delay.setFeedback (0.0f);
+                    DBG ("!!!Voice released " + std::to_string (v->id));
+                }
+            }
+            else
+            {
+                jassert (false);
+            }
+            v->scratch.clear();
+            // get output from Frozen and FrozenReleasing, no input
+            v->delay.processBlock (v->scratch);
+            // Mix at unity, add scratch to wetSum
+            for (int ch = 0; ch < wetSum.getNumChannels(); ++ch)
+            {
+                if (v->state == VoiceState::FrozenReleasing)
+                    wetSum.addFromWithRamp (ch, 0, v->scratch.getReadPointer (ch), hostBlock.getNumSamples(), perVoiceGain * (v->releaseGain + releaseStep), perVoiceGain * v->releaseGain);
+                else
+                    wetSum.addFrom (ch, 0, v->scratch, ch, 0, hostBlock.getNumSamples(), perVoiceGain);
+            }
+            // if (debugCounter % 300 == 0)
+            // {
+            //     DBG ("Voice " + std::to_string (v->id) + " wetSum rms: " + std::to_string (wetSum.getRMSLevel (0, 0, wetSum.getNumSamples())));
+            //     DBG ("Voice " + std::to_string (v->id) + " scratch rms: " + std::to_string (v->scratch.getRMSLevel (0, 0, v->scratch.getNumSamples())));
+            // }
         }
 
         // Dry/wet blend
         hostBlock.applyGain (1.0f - wetDry);
         for (int ch = 0; ch < hostBlock.getNumChannels(); ++ch)
             hostBlock.addFrom (ch, 0, wetSum, ch, 0, hostBlock.getNumSamples(), wetDry);
+        if (debugCounter % 300 == 0)
+        {
+            float hostBlockRMS = hostBlock.getRMSLevel (0, 0, hostBlock.getNumSamples());
+            float wetSumRMS = wetSum.getRMSLevel (0, 0, wetSum.getNumSamples());
+            // DBG ("End of processBlock: wetSum rms: " + std::to_string (wetSumRMS) + " hostBlock rms: " + std::to_string (hostBlockRMS) + " wetDry: " + std::to_string (wetDry));
+            jassert (hostBlockRMS < 1.2f);
+        }
     }
 
     void releaseResources()
@@ -199,28 +232,24 @@ public:
         voices_.clear();
     }
 
-    DelayVoice* findOldestRecordingVoice()
+    DelayVoice* findAvailableVoice()
     {
-        DelayVoice* oldest = nullptr;
-        long oldestCounter = std::numeric_limits<long>::max();
+        DelayVoice* available = nullptr;
         for (auto& v : voices_)
         {
-            if (v->state == VoiceState::Recording && v->recordingAge < oldestCounter)
+            if (v->state == VoiceState::Available)
             {
-                oldestCounter = v->recordingAge;
-                oldest = v.get();
+                return v.get();
             }
         }
-        if (oldest)
-            DBG ("DelayVoiceManager::findOldestRecordingVoice: oldest " + std::to_string (oldest->id) + " counter " + std::to_string (oldestCounter));
-        return oldest;
+        DBG ("DelayVoiceManager::findAvailableVoice: no available voice found");
+        return nullptr;
     }
 
 private:
     std::vector<std::unique_ptr<DelayVoice>> voices_;
     double sampleRateHz_ = 48000.f;
     long voiceAllocationCounter_ = 0;
-    juce::AudioBuffer<float> work;
     juce::AudioBuffer<float> wetSum;
-    float mostRecentDelayTime_ = 0.0;
+    int numChannels_ = 0;
 };

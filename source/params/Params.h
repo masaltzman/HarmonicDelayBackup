@@ -6,7 +6,7 @@ namespace Params
 {
     // Delay time limits
     constexpr float minDelaySeconds = 0.01f;
-    constexpr float maxDelaySeconds = 8.0f;
+    constexpr float maxDelaySeconds = 2.0f;
 
     // --- Parameter IDs ---
     const juce::String baseTimeID = "baseTime";

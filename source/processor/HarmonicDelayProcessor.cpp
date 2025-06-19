@@ -344,8 +344,8 @@ void HarmonicDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     constexpr float delayTimeEpsilon = 1e-5f;
     if (std::abs (delayTime - currentDelayTime_) > delayTimeEpsilon)
     {
+        delayVoiceManager_.onDelayTimeChange (delayTime, currentDelayTime_);
         currentDelayTime_ = delayTime;
-        delayVoiceManager_.onDelayTimeChange (delayTime);
         DBG ("processBlock: new delay time " + std::to_string (delayTime) + " feedback " + std::to_string (feedback) + " wetDry " + std::to_string (wetDry));
     }
 
