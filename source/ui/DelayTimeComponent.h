@@ -1,7 +1,5 @@
 #pragma once
 
-
-#include "../params/Params.h"
 #include "../processor/PluginContext.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>

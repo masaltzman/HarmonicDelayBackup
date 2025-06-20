@@ -45,7 +45,7 @@ public:
     {
         jassert (sampleRateHz > 0.0);
         sampleRateHz_ = sampleRateHz;
-        auto numSamples = std::max<size_t> (1, size_t (maxDelaySeconds_ * sampleRateHz_));
+        auto numSamples = std::max<size_t> (1, size_t (maxDelaySeconds_ * 2 * sampleRateHz_)); // * 2 to account for pitch shift down 1 octave
         buffer_ = std::make_unique<juce::AudioBuffer<float>> (numChannels_,
             static_cast<int> (numSamples));
         rateSmoother_.reset (sampleRateHz_, rampTimeSeconds_);

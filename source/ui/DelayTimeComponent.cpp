@@ -1,4 +1,5 @@
 #include "DelayTimeComponent.h"
+#include "../params/Params.h"
 //==============================================================================
 // Implementation
 
