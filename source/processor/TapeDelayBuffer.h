@@ -114,12 +114,6 @@ public:
         float rate = frozen_ ? 1.0f : rateSmoother_.getNextValue(); // rate is 1.0f when frozen
         static long debugCounter = 0;
         debugCounter++;
-        // if (debugCounter % 300 == 0)
-        //     DBG ("rate: " + std::to_string (rate) + " frozen: " + std::to_string (frozen_));
-
-        // 2. Only anchor after BOTH conditions are true:
-        // bool gapIsCorrect = std::abs (measureDelay() - targetDelaySamples_) < 0.5f;
-        // bool glideFinished = !rateSmoother_.isSmoothing();
 
         readHead_ += rate;
         const float bufSize = (float) buffer_->getNumSamples();
@@ -127,14 +121,6 @@ public:
             readHead_ -= bufSize;
         else if (readHead_ < 0.0f)
             readHead_ += bufSize;
-
-        // if (anchorPending_ && gapIsCorrect && glideFinished)
-        // {
-        //     setDelayInSamples (targetDelaySamples_);
-        //     anchorPending_ = false;
-        //     DBG ("anchoring: " << targetDelaySamples_ << " wallClockTime: " << (juce::Time::getHighResolutionTicks() / 1000.0) << "ms");
-        //     // rateSmoother_.setCurrentAndTargetValue (1.0f); // lock heads together
-        // }
 
         // 3) anchor heads together
         auto rawErr = std::abs (measureDelay() - targetDelaySamples_);
@@ -314,6 +300,8 @@ private:
     float mix_;
     float feedback_;
     bool anchorPending_;
+    bool glideToUnityFinished_ = false;
+    bool glideToTargetFinished_ = false;
     bool frozen_ = false; // new member
     std::vector<float> runningPower_;
     const float rmsEpsilon_ = 1e-6f;

@@ -221,7 +221,7 @@ public:
         if (debugCounter % 300 == 0)
         {
             float hostBlockRMS = hostBlock.getRMSLevel (0, 0, hostBlock.getNumSamples());
-            float wetSumRMS = wetSum.getRMSLevel (0, 0, wetSum.getNumSamples());
+            // float wetSumRMS = wetSum.getRMSLevel (0, 0, wetSum.getNumSamples());
             // DBG ("End of processBlock: wetSum rms: " + std::to_string (wetSumRMS) + " hostBlock rms: " + std::to_string (hostBlockRMS) + " wetDry: " + std::to_string (wetDry));
             jassert (hostBlockRMS < 1.2f);
         }
@@ -249,7 +249,6 @@ public:
 private:
     std::vector<std::unique_ptr<DelayVoice>> voices_;
     double sampleRateHz_ = 48000.f;
-    long voiceAllocationCounter_ = 0;
     juce::AudioBuffer<float> wetSum;
     int numChannels_ = 0;
 };
