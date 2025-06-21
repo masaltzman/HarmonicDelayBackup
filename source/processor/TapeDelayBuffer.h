@@ -30,6 +30,9 @@ public:
           mix_ (0.5f), // default 50/50 wet/dry mix
           feedback_ (0.0f), // default no feedback
           anchorPending_ (false),
+          glideToUnityPending_ (false),
+          glideToUnityFinished_ (false),
+          glideToTargetFinished_ (false),
           frozen_ (false)
     {
         DBG ("TapeDelayBuffer constructor: maxDelaySeconds=" << maxDelaySeconds_
@@ -125,19 +128,19 @@ public:
         // 3) anchor heads together
         auto rawErr = std::abs (measureDelay() - targetDelaySamples_);
         float err = std::min (rawErr, bufSize - rawErr); // shortest path around the ring
-        if (anchorPending_ && err < 0.5f)
+        if (anchorPending_ && !glideToUnityPending_ && err < 0.5f)
         {
             DBG ("anchored: " << targetDelaySamples_);
             setDelayInSamples (targetDelaySamples_);
-
-            // Begin the second glide: current value stays as-is,
-            // but the smoother now heads back toward 1.0.
+            // Start second glide back to unity
             rateSmoother_.setTargetValue (1.0f);
-
-            // (Optionally re-arm the reset time to guarantee identical ramp speed.)
-            // rateSmoother_.reset (sampleRateHz_, rampTimeSeconds_);
-
+            glideToUnityPending_ = true;
+        }
+        // After anchoring, wait for glide to unity to finish before clearing anchorPending_
+        if (anchorPending_ && glideToUnityPending_ && std::abs(rateSmoother_.getCurrentValue() - 1.0f) < rateUnityEpsilon_)
+        {
             anchorPending_ = false;
+            glideToUnityPending_ = false;
         }
     }
 
@@ -211,6 +214,7 @@ public:
         frozen_ = false;
         float currentGap = measureDelay();
         anchorPending_ = true;
+        glideToUnityPending_ = false;
         targetDelaySamples_ = newDelaySamples;
         float bendRatio = (newDelaySamples > 0.0f)
                               ? (currentGap / newDelaySamples)
@@ -218,7 +222,6 @@ public:
         DBG ("setTargetDelay: " << newDelaySamples << " bendRatio: " << bendRatio << " currentGap: " << currentGap << " rampTimeSeconds_: " << rampTimeSeconds_ << " wallClockTime: " << (juce::Time::getHighResolutionTicks() / 1000.0) << "ms");
         rateSmoother_.setTargetValue (bendRatio);
         updateMeterTimeConstant();
-        // DBG ("setTargetDelay: " << newDelaySamples << " bendRatio: " << bendRatio << " currentGap: " << currentGap << " rampTimeSeconds_: " << rampTimeSeconds_ << " wallClockTime: " << (juce::Time::getHighResolutionTicks() / 1000.0) << "ms");
     }
 
     void updateMeterTimeConstant()
@@ -300,10 +303,10 @@ private:
     float mix_;
     float feedback_;
     bool anchorPending_;
-    bool glideToUnityFinished_ = false;
-    bool glideToTargetFinished_ = false;
+    bool glideToUnityPending_ = false;
     bool frozen_ = false; // new member
     std::vector<float> runningPower_;
     const float rmsEpsilon_ = 1e-6f;
     float meterAlpha_ = 0.0f;
+    const float rateUnityEpsilon_ = 0.001f;
 };
